@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="ww-build" content="2026-12-06a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -3818,7 +3819,10 @@ function handleLink(url){
     navigator.serviceWorker.register("sw.js").catch(()=>{});
     navigator.serviceWorker.addEventListener("message",ev=>{ if(ev.data?.url) handleLink(ev.data.url); });
   }
-  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && me && started) reloadSoon(); });
+  /* when you come back to the app: if a newer version is online, load it; otherwise just refresh the data */
+  const APP_BUILD = document.querySelector('meta[name="ww-build"]')?.content || "";
+  async function newerOnline(){ try { const r=await fetch("index.html?check="+Date.now(),{cache:"no-store"}); const t=await r.text(); const m=t.match(/<meta name="ww-build" content="([^"]+)"/); return m && APP_BUILD && m[1]!==APP_BUILD; } catch { return false; } }
+  document.addEventListener("visibilitychange",async()=>{ if(document.visibilityState!=="visible") return; if (await newerOnline()) { location.reload(); return; } if(me && started) reloadSoon(); });
   setInterval(()=>{ if(me && started && tab!=="settings" && !$("sheetRoot").innerHTML) render(); }, 60000);
 })();
 </script>

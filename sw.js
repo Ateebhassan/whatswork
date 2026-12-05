@@ -1,7 +1,14 @@
 // WhatsWork service worker: shows push notifications and opens the right day when tapped
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', () => {});
+/* Always load the newest app: pages and the app's own scripts skip the phone's cache (falls back to it when offline). */
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== self.location.origin) return;
+  if (r.mode === 'navigate' || /\.(html|js|mjs|json)$/.test(u.pathname)) {
+    e.respondWith(fetch(r, { cache: 'no-store' }).catch(() => caches.match(r).then(m => m || fetch(r))));
+  }
+});
 
 self.addEventListener('push', e => {
   let d = {};
