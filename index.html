@@ -1147,16 +1147,16 @@ function groupPosts(list){
   return out;
 }
 let postIndex = {};
-/* posts for the rest of this month, by day; earlier days only if still not scheduled */
+/* posts for the rest of this month, by day; days already gone are left out */
 function monthPostsHtml(t, list0){
   const end=t.slice(0,7)+"-"+String(dim(+t.slice(0,4), +t.slice(5,7))).padStart(2,"0"), start=t.slice(0,7)+"-01";
   const list=occs(W.addDays(start,-1), W.addDays(end,1));
   let total=0, done=0, html="";
   for (let d=start; d<=end; d=W.addDays(d,1)) {
     const ps=groupPosts(postsFor(d,list)); total+=ps.length; done+=ps.filter(p=>p.status.scheduled).length;
-    const show = d<t ? ps.filter(p=>!p.status.scheduled) : ps; if (!show.length) continue;
+    const show = d<t ? [] : ps; if (!show.length) continue;   /* a missed post drops off once its day has passed */
     show.forEach(p=>postIndex[p.id]=p);
-    html+=`<div class="pmday ${d===t?"today":d<t?"late":""}"><span>${d===t?"Today":esc(fmtDay(d,{weekday:"short",day:"numeric",month:"short"}))}${d<t?" · late":""}</span></div>${show.map(postRowHtml).join("")}`;
+    html+=`<div class="pmday ${d===t?"today":""}"><span>${d===t?"Today":esc(fmtDay(d,{weekday:"short",day:"numeric",month:"short"}))}</span></div>${show.map(postRowHtml).join("")}`;
   }
   return `<div class="card pmcard"><div class="small muted" style="margin-bottom:4px">${done} of ${total} scheduled this month</div>${html||`<div class="empty">No posts left this month.</div>`}</div>`;
 }
