@@ -148,6 +148,14 @@ var WWCore = (function () {
     return list;
   }
   function trackOf(tracks, key, date) { var m = tracks && tracks[date.slice(0, 7)]; return (m && m[key]) || {}; }
+  /* A day both colleges post about is two separate posts, one per college, each with its own status.
+     Key: id~college@date. Old shared keys (id@date) are still read until the post gets its own status. */
+  function postKey(it, college, date) { return it.college === 'both' && (college === 'superior' || college === 'law') ? it.id + '~' + college + '@' + date : it.id + '@' + date; }
+  function postTrack(tracks, it, college, date) {
+    var k = postKey(it, college, date), m = tracks && tracks[date.slice(0, 7)];
+    if (m && m[k]) return m[k];
+    return (m && k !== it.id + '@' + date && m[it.id + '@' + date]) || {};
+  }
   function statusFrom(tr) { return { sent: !!tr.q || !!tr.sent, made: !!tr.m || !!tr.made, scheduled: !!tr.s || !!tr.scheduled, skip: !!tr.skip }; }
 
   /* ctx = { planner: normalised planner state or null, tracks: {'YYYY-MM': map}, calendars, postStatus: {calId: {key: row}}, occs } */
@@ -160,8 +168,8 @@ var WWCore = (function () {
       if (c.kind === 'planner' && ctx.planner && c.planner_college) {
         itemsOn(date, ctx.planner, c.planner_college, null).forEach(function (it) {
           if (!relevantDay(it)) return;
-          var key = it.id + '@' + date;
-          out.push({ cal: c, key: key, source: 'planner', title: it.title, cat: it.cat, status: statusFrom(trackOf(ctx.tracks, key, date)), shared: it.college === 'both' });
+          var key = postKey(it, c.planner_college, date);
+          out.push({ cal: c, key: key, source: 'planner', title: it.title, cat: it.cat, college: c.planner_college, status: statusFrom(postTrack(ctx.tracks, it, c.planner_college, date)), shared: it.college === 'both' });
         });
       }
       if (c.follows_world_days) {
@@ -442,7 +450,7 @@ var WWCore = (function () {
     DAY: DAY, KINDS: KINDS, dnum: dnum, dstr: dstr, weekday: weekday, tmin: tmin, addDays: addDays, fmtTime: fmtTime, fmtDur: fmtDur,
     occurrences: occurrences, timed: timed, analyse: analyse, isBackground: isBackground, daySplit: daySplit, overlap: overlap,
     postsOn: postsOn, worldDaysOn: function (d) { return builtinItemsOn(d).filter(function (it) { return !it.weekly && relevantDay(it); }); }, relevantDay: relevantDay, statusText: statusText, mergePosts: mergePosts, briefing: briefing, fallbackCalendars: fallbackCalendars,
-    weekHours: weekHours, billingTotals: billingTotals, parseQuick: parseQuick, hm: hm,
+    weekHours: weekHours, billingTotals: billingTotals, parseQuick: parseQuick, hm: hm, postKey: postKey, postTrack: postTrack,
     buildReview: buildReview, sleepMinutes: sleepMinutes,
     resetPlannerCache: function () { clearCache(); }
   };

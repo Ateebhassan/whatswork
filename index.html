@@ -1004,6 +1004,12 @@ const api = window.WW_TEST_API || {
     const name="track-"+date.slice(0,7);
     const {data}=await sb.from("planner_docs").select("json").eq("user_id",me.id).eq("name",name).maybeSingle();
     let map={}; try{ map=data?JSON.parse(data.json):{}; }catch{}
+    const m=key.match(/^(.+)~(superior|law)@(\d{4}-\d{2}-\d{2})$/);
+    if (m && map[m[1]+"@"+m[3]]) {   /* split an old shared status into the two colleges first */
+      const old=map[m[1]+"@"+m[3]];
+      ["superior","law"].forEach(c=>{ const k=m[1]+"~"+c+"@"+m[3]; if(!map[k]) map[k]={...old}; });
+      delete map[m[1]+"@"+m[3]];
+    }
     const cur=map[key]||{};
     for (const [f,v] of Object.entries(patch)) { if (v) cur[f]=1; else delete cur[f]; }
     if (Object.keys(cur).length) map[key]=cur; else delete map[key];
@@ -1604,7 +1610,8 @@ function openDaySheet(day){
   $("dsAdd").onclick=()=>{ closeSheet(); openAdd(day); };
 }
 
-const files = p => postFiles.filter(f=>f.item_key===p.key);
+const oldKey = k => k.replace(/~(superior|law)@/,"@");
+const files = p => postFiles.filter(f=>f.item_key===p.key || (p.shared && f.item_key===oldKey(p.key)));
 
 /* ---------- sheets ---------- */
 function sheet(html){
@@ -1630,7 +1637,7 @@ function collegeOpts(sel){ return Object.keys(COLLEGES).map(k=>`<option value="$
 function catOpts(sel){ return Object.keys(CATEGORIES).filter(k=>k!=="birthday").map(k=>`<option value="${k}" ${k===sel?"selected":""}>${esc(CATEGORIES[k].name)}</option>`).join(""); }
 function plannerItemFor(p){
   if (!plannerState || p.source!=="planner") return null;
-  const [id,date]=[p.key.slice(0,p.key.lastIndexOf("@")), p.key.split("@").pop()];
+  const [id,date]=[p.key.slice(0,p.key.lastIndexOf("@")).split("~")[0], p.key.split("@").pop()];
   return (itemsOn(date, plannerState, "both")||[]).find(it=>it.id===id) || null;
 }
 /* add or edit a college post (built-in day, your own event) */
@@ -1903,8 +1910,13 @@ function voiceOps(data){
   (data.posts_done||[]).forEach(p=>{ const post=findPost(p.what, isDate(p.date)?p.date:null);
     if(!post) return out.push({miss:`No post called “${p.what}”`});
     const field=p.status==="scheduled"?"scheduled":p.status==="sent"?"sent":"made", word={sent:"with designer",made:"made",scheduled:"scheduled"}[field];
-    if (post.status[field]) return out.push({miss:`${post.title} is already ${word}`});
-    out.push({group:"Posts", label:post.title, sub:`${relDay(post.key.split("@").pop())} · mark ${word}`, color:postColor(post), on:true, run:ops=>setPostField(post, field, ops), done:`${post.title}: ${word}`}); });
+    /* each college's post is separate: say "for AILC" or "for Superior" to pick one, otherwise both are listed */
+    const pd=post.key.split("@").pop(), wl=String(p.what||"").toLowerCase();
+    const want = /superior/.test(wl) ? "superior" : /\b(ailc|law|iqbal|alc)\b/.test(wl) ? "law" : null;
+    const sibs=groupPosts(postsFor(pd, occs(W.addDays(pd,-1),W.addDays(pd,1)))).filter(x=>x.title===post.title && (!want || x.college===want || x.source!=="planner"));
+    (sibs.length?sibs:[post]).forEach(px=>{
+      if (px.status[field]) return out.push({miss:`${px.title} (${px.calNames}) is already ${word}`});
+      out.push({group:"Posts", label:`${px.title} · ${px.calNames}`, sub:`${relDay(pd)} · mark ${word}`, color:postColor(px), on:true, run:ops=>setPostField(px, field, ops), done:`${px.title} (${px.calNames}): ${word}`}); }); });
   (data.paid||[]).forEach(x=>{ const w=String(x||"").toLowerCase(), items=life.money.items||[];
     const it=items.find(i=>i.title.toLowerCase().split(/\s+/).some(y=>y.length>3 && w.includes(y))) || (items.length===1?items[0]:null);
     if(!it) return out.push({miss:`No payment reminder called “${x}”`});

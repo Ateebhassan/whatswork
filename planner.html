@@ -440,16 +440,38 @@ body.designer-link .foot { display: none; }
       delete tracks[ym];
     });
   }
-  function getT(it) { var e = tracks[it.date.slice(0, 7)]; return (e && e.map[tKey(it)]) || {}; }
+  /* A day both colleges post about is two separate posts (id~superior@date, id~law@date), like in the app.
+     Viewing one college shows its own post; the master view shows a status only when both colleges have it. */
+  function tKeys(it) {
+    if (it.college !== 'both') return [tKey(it)];
+    var s = it.id + '~superior@' + it.date, l = it.id + '~law@' + it.date;
+    return prefs.filter === 'superior' ? [s] : prefs.filter === 'law' ? [l] : [s, l];
+  }
+  function oneT(e, k, it) { return (e && (e.map[k] || (k !== tKey(it) && e.map[tKey(it)]))) || {}; }
+  function getT(it) {
+    var e = tracks[it.date.slice(0, 7)], ks = tKeys(it);
+    if (ks.length === 1) return oneT(e, ks[0], it);
+    var a = oneT(e, ks[0], it), b = oneT(e, ks[1], it), out = {};
+    Object.keys(a).forEach(function (f) { if (a[f] && b[f]) out[f] = a[f]; });
+    return out;
+  }
   function setT(it, patch) {
-    var ym = it.date.slice(0, 7), e = tEntry(ym), k = tKey(it), cur = e.map[k] || {};
+    var ym = it.date.slice(0, 7), e = tEntry(ym);
     if (!e.ready) { toast('Still loading this month. Try again in a moment.'); return false; }
     if (hosted && !cloud.canWrite) { toast('You can look at this planner, but only the owner can change it.'); return false; }
-    Object.keys(patch).forEach(function (f) {
-      var v = patch[f];
-      if (!v || (Array.isArray(v) && !v.length)) delete cur[f]; else cur[f] = v;
+    if (it.college === 'both' && e.map[tKey(it)]) {   /* split an old shared status into the two colleges first */
+      [it.id + '~superior@' + it.date, it.id + '~law@' + it.date].forEach(function (k) { if (!e.map[k]) e.map[k] = Object.assign({}, e.map[tKey(it)]); });
+      delete e.map[tKey(it)];
+    }
+    var ks = tKeys(it);
+    ks.forEach(function (k) {
+      var cur = Object.assign({}, e.map[k] || {});
+      Object.keys(patch).forEach(function (f) {
+        var v = patch[f];
+        if (!v || (Array.isArray(v) && !v.length)) delete cur[f]; else cur[f] = v;
+      });
+      if (Object.keys(cur).length) e.map[k] = cur; else delete e.map[k];
     });
-    if (Object.keys(cur).length) e.map[k] = cur; else delete e.map[k];
     if (!hosted) { if (storageOk) { try { localStorage.setItem(KEY + '.track.' + ym, JSON.stringify(e.map)); } catch (x) { } } }
     else if (e.ref) { e.dirty = true; setStatus('Saving', 'busy'); clearTimeout(e.timer); e.timer = setTimeout(function () { pushTrack(e); }, 500); }
     renderSheet();

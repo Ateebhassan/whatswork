@@ -211,7 +211,7 @@ async function widgetFor(key: string) {
   let total = 0, done = 0;
   if (ctx.planner) {
     const tr = (ctx.tracks as any)[date.slice(0, 7)] || {};
-    for (const it of itemsOn(date, ctx.planner, "both", null) as any[]) { total++; if ((tr[it.id + "@" + date] || {}).s) done++; }
+    for (const it of itemsOn(date, ctx.planner, "both", null) as any[]) for (const col of (it.college === "both" ? ["superior", "law"] : [it.college])) { total++; if (W.postTrack(ctx.tracks, it, col, date).s) done++; }
   }
   return { ok: true, now: cur ? { title: cur.ev.title, end: t(cur.end) } : null, next, posts: { total, done } };
 }
@@ -722,9 +722,12 @@ async function designerList(uid: string, days: number) {
   const posts: any[] = [];
   for (let d = from; d <= to; d = W.addDays(d, 1)) {
     for (const it of (itemsOn(d, planner, "both", null) as any[]).filter((x: any) => !W.relevantDay || W.relevantDay(x))) {
-      const key = it.id + "@" + d, tr = (tracks[d.slice(0, 7)] || {})[key] || {};
-      posts.push({ key, date: d, title: it.title, college: it.college, collegeName: (COLLEGES as any)[it.college]?.name ?? "", cat: it.cat, size: it.size, weekly: !!it.weekly, birthday: it.kind === "birthday",
-        status: { sent: !!tr.q, made: !!tr.m, scheduled: !!tr.s }, files: byKey[key] || [] });
+      /* a day both colleges post about is two separate posts, one per college */
+      for (const col of (it.college === "both" ? ["superior", "law"] : [it.college])) {
+        const key = W.postKey(it, col, d), tr = W.postTrack(tracks, it, col, d);
+        posts.push({ key, date: d, title: it.title, college: col, collegeName: (COLLEGES as any)[col]?.name ?? "", cat: it.cat, size: it.size, weekly: !!it.weekly, birthday: it.kind === "birthday",
+          status: { sent: !!tr.q, made: !!tr.m, scheduled: !!tr.s }, files: [...(byKey[key] || []), ...(it.college === "both" ? byKey[it.id + "@" + d] || [] : [])] });
+      }
     }
   }
   return { today, posts };
@@ -733,6 +736,12 @@ async function setTrack(uid: string, key: string, date: string, patch: Record<st
   const name = "track-" + date.slice(0, 7);
   const [doc] = await sql`select json from public.planner_docs where user_id = ${uid} and name = ${name}`;
   let map: any = {}; try { map = doc ? JSON.parse(doc.json) : {}; } catch { map = {}; }
+  const sp = key.match(/^(.+)~(superior|law)@(\d{4}-\d{2}-\d{2})$/);
+  if (sp && map[sp[1] + "@" + sp[3]]) {   /* split an old shared status into the two colleges first */
+    const old = map[sp[1] + "@" + sp[3]];
+    for (const c of ["superior", "law"]) { const k = sp[1] + "~" + c + "@" + sp[3]; if (!map[k]) map[k] = { ...old }; }
+    delete map[sp[1] + "@" + sp[3]];
+  }
   const cur = map[key] || {};
   for (const [f, v] of Object.entries(patch)) { if (v) cur[f] = 1; else delete cur[f]; }
   if (Object.keys(cur).length) map[key] = cur; else delete map[key];
