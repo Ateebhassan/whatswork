@@ -65,6 +65,17 @@ h2{font-family:var(--display);font-size:18px;font-weight:800;margin:24px 2px 8px
 .empty{color:var(--muted);font-weight:600;padding:16px}
 .big-empty{margin-top:30px;text-align:center;color:var(--muted);font-weight:700}
 .big-empty div{font-size:42px}
+.files{display:flex;flex-wrap:wrap;gap:8px}
+.fthumb{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;background:var(--sunk);display:grid;place-items:center}
+.fthumb img{width:100%;height:100%;object-fit:cover}
+.fname{font-size:11px;font-weight:700;padding:4px;text-align:center;overflow-wrap:anywhere;color:var(--muted)}
+.fdel{position:absolute;top:4px;right:4px;min-width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:800;padding:0 6px}
+.fdel.armed{background:var(--bad)}
+.b.up{display:block;background:var(--brand);color:#fff;cursor:pointer}
+.next .b.up{background:var(--bg);color:var(--ink)}
+.upbar{height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}.upbar i{display:block;height:100%;width:0;background:var(--ok)}
+.small-done{font-weight:800;color:var(--ok);font-size:14px}
+.next .small-done{color:inherit}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
 .foot{margin-top:26px;font-size:12.5px;color:var(--faint);text-align:center}
@@ -106,7 +117,7 @@ function linkify(t){ return esc(t).replace(/(https?:\/\/[^\s<]+)/g, u=>`<a href=
 /* everything as one list: jobs, plus college posts for a designer */
 function all(){
   const jobs=(data.jobs||[]).map(j=>({id:"j"+j.id, job:j.id, title:j.title, client:j.client, due:j.due, urgent:j.priority==="urgent", status:j.status, brief:j.brief, refs:j.refs}));
-  const posts=(data.posts||[]).map(p=>({id:"p"+p.key, post:p, title:p.title+" post", tag:p.college, due:p.date, urgent:p.size==="major", status:p.status, brief:`Social media post for ${p.college}${p.birthday?" (birthday)":""}.`}));
+  const posts=(data.posts||[]).map(p=>({id:"p"+p.key, post:p, title:p.title+" post", tag:p.college, due:p.date, urgent:p.size==="major", status:p.status, brief:`Social media post for ${p.college}${p.birthday?" (birthday)":""}. Upload the finished design here.`}));
   const o={doing:0,todo:1,done:2};
   return jobs.concat(posts).sort((a,b)=>o[a.status]-o[b.status] || (b.urgent-a.urgent) || (a.due||"9999").localeCompare(b.due||"9999"));
 }
@@ -116,9 +127,14 @@ function tagsHtml(x){
     x.due?`<span class="tag ${late?"late":""}">${esc(dueWords(x.due))}</span>`:"", x.urgent&&x.status!=="done"?`<span class="tag urg">Urgent</span>`:""].join("");
 }
 function detailHtml(x){
-  return `${x.brief?`<div class="brief">${linkify(x.brief)}</div>`:""}${x.refs?`<div class="brief">🔗 ${linkify(x.refs)}</div>`:""}`;
+  const fl = x.post ? (x.post.files||[]) : [];
+  return `${x.brief?`<div class="brief">${linkify(x.brief)}</div>`:""}${x.refs?`<div class="brief">🔗 ${linkify(x.refs)}</div>`:""}
+    ${x.post?`<div class="files">${fl.map(f=>`<span class="fthumb">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="">`:`<span class="fname">${esc(f.name)}</span>`}${f.by==="designer"?`<button class="fdel" data-fdel="${esc(f.id)}" aria-label="Remove this file">✕</button>`:""}</span>`).join("")}</div>
+      <label class="b up"><input type="file" accept="image/*,video/*,application/pdf" multiple hidden data-up="${esc(x.id)}">⬆ ${fl.length?"Upload another":"Upload the design"}</label>
+      <div class="upbar" hidden data-bar="${esc(x.id)}"><i></i></div>`:""}`;
 }
 function buttons(x, inNext){
+  if (x.post) return x.status==="done" ? `<div class="small-done">✓ Uploaded. Ateeb has it.</div>` : "";
   if (x.status==="todo") return `<div class="btns"><button class="b start" data-s="doing" data-id="${esc(x.id)}">▶ Start</button><button class="b done" data-s="done" data-id="${esc(x.id)}">✓ Done</button></div>`;
   if (x.status==="doing") return `<div class="btns"><button class="b done" data-s="done" data-id="${esc(x.id)}">✓ Mark done</button><button class="b ghost" data-s="todo" data-id="${esc(x.id)}">Not started</button></div>`;
   return `<div class="btns"><button class="b ghost" data-s="doing" data-id="${esc(x.id)}">Not done yet</button></div>`;
@@ -140,6 +156,8 @@ function render(){
     ${done.length?`<h2>Done</h2><div class="card">${done.map(x=>itemHtml(x)).join("")}</div>`:""}`;
   $("main").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{ open[b.dataset.open]=!open[b.dataset.open]; render(); });
   $("main").querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>setStatus(b.dataset.id, b.dataset.s, b));
+  $("main").querySelectorAll("[data-up]").forEach(inp=>inp.onchange=()=>upload(inp.dataset.up, [...inp.files]));
+  $("main").querySelectorAll("[data-fdel]").forEach(b=>b.onclick=async e=>{ e.preventDefault(); if(!confirmDel(b)) return; try { await call({action:"team_delete", id:b.dataset.fdel}); toast("Removed"); await load(); } catch(err){ toast(err.message); } });
 }
 function itemHtml(x){
   const c=x.client&&CLIENTS[x.client], late=x.status!=="done" && x.due && x.due<data.today;
@@ -147,6 +165,23 @@ function itemHtml(x){
     <span class="t"><b>${esc(x.title)}</b><span style="${late?"color:var(--bad);font-weight:800":""}">${esc([c?c[0]:x.tag, dueWords(x.due), x.urgent&&x.status!=="done"?"Urgent":""].filter(Boolean).join(" · "))}</span></span>
     <span class="pill ${x.status}">${ST[x.status]}</span></button>
     ${open[x.id]?`<div class="more">${detailHtml(x)}${buttons(x)}</div>`:""}</div>`;
+}
+function confirmDel(b){ if (b.dataset.armed) return true; b.dataset.armed=1; b.textContent="Remove?"; b.classList.add("armed"); setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent="✕"; b.classList.remove("armed"); } },3000); return false; }
+async function upload(id, files){
+  const x=all().find(y=>y.id===id); if(!x || !files.length) return;
+  const p=x.post, bar=document.querySelector(`[data-bar="${CSS.escape(id)}"]`); if (bar) bar.hidden=false;
+  try {
+    for (let i=0;i<files.length;i++){ const f=files[i];
+      if (f.size>50*1024*1024) { toast(f.name+" is over 50 MB"); continue; }
+      const { path, uploadUrl } = await call({ action:"team_upload", item_key:p.key, date:p.date, name:f.name, size:f.size });
+      await new Promise((ok, bad) => { const r=new XMLHttpRequest(); r.open("PUT", uploadUrl); r.setRequestHeader("x-upsert","false"); r.setRequestHeader("apikey", SUPABASE_KEY);
+        r.upload.onprogress=e=>{ if(bar) bar.firstChild.style.width=((i+e.loaded/e.total)/files.length*100).toFixed(1)+"%"; };
+        r.onload=()=>r.status<300?ok():bad(new Error("Upload failed ("+r.status+")")); r.onerror=()=>bad(new Error("Upload failed. Check the internet."));
+        const fd=new FormData(); fd.append("cacheControl","3600"); fd.append("", f); r.send(fd); });
+      await call({ action:"team_saved", item_key:p.key, date:p.date, title:p.title, path, name:f.name, mime:f.type, size:f.size });
+    }
+    toast("Uploaded ✓ Ateeb gets a notification"); open={}; await load();
+  } catch(e){ toast(e.message); if (bar) bar.hidden=true; }
 }
 async function setStatus(id, s, btn){
   const x=all().find(y=>y.id===id); if(!x) return;

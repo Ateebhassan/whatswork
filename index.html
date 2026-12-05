@@ -711,7 +711,33 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
 .pack{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .pack button{font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--sunk)}
 .pack button.done{background:var(--ok-soft);color:var(--ok)}
-#tSpeak{align-self:center;white-space:nowrap}
+.sgh{font-size:12.5px;font-weight:800;color:var(--muted);margin:18px 6px 6px;letter-spacing:.01em}
+.sgc{display:grid;gap:8px}
+.sgc>.calrow{border-top:1px solid var(--line);border-radius:0;padding-top:10px}
+.sgc>.calrow:first-child{border-top:0;padding-top:0}
+.srow-ic{width:22px;text-align:center;font-size:18px;display:grid;place-items:center;flex:0 0 auto}
+.sme{display:flex;align-items:center;gap:12px}.sme .t{display:grid}.sme b{font-size:17px}
+.sav{width:44px;height:44px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px;flex:0 0 auto}
+.sdet{border-top:1px solid var(--line);padding-top:8px}
+.sdet>summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--brand);list-style:none;padding:2px 0}
+.sdet>summary::-webkit-details-marker{display:none}
+.sdet>summary::after{content:" ›";display:inline-block;transition:transform .15s}
+.sdet[open]>summary::after{transform:rotate(90deg)}
+.sdet[open]{display:grid;gap:8px}
+.sgc .line .t{display:grid;flex:1;min-width:0}
+.pdfb{flex:0 0 auto;font-size:11.5px;font-weight:800;letter-spacing:.02em;color:var(--brand);border:1.5px solid var(--brand);border-radius:8px;padding:3px 7px;line-height:1.2}
+.pdlabel{font-family:var(--display);font-size:20px;font-weight:800;text-align:center;margin:2px 0}
+.seg3 button:disabled{opacity:.35}
+.assignb{display:grid;gap:2px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;border:1.5px dashed var(--brand);color:var(--brand);font-weight:800;font-size:15px}
+.assignb small{font-size:12px;font-weight:600;color:var(--muted)}
+.assignb.on{border-style:solid;background:color-mix(in srgb,var(--brand) 10%,transparent)}
+.pmade{font-weight:800;font-size:14px;color:var(--ok);background:var(--ok-soft);border-radius:12px;padding:9px 12px}
+.schedme{color:var(--ok)}
+.dwrap{position:relative;display:block}.dwrap .dfile{width:100%}
+.ddel{position:absolute;top:4px;right:4px;min-width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:800;padding:0 6px}
+.ddel.armed{background:var(--bad)}
+.sg.kept{background:color-mix(in srgb,var(--brand) 7%,transparent);border-radius:10px}
+.sgmore{display:block;width:100%;text-align:center;padding:10px 0 4px;color:var(--brand);font-weight:800}
 /* layered day grid */
 .tg{position:relative;display:grid;grid-template-columns:40px 1fr;margin:2px 0 4px}
 .tg-hours{position:relative}
@@ -819,7 +845,7 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
 <!-- APP -->
 <div id="app" class="hidden">
   <section class="screen" id="sToday">
-    <div class="head"><div><div class="eyebrow" id="tEyebrow"></div><h1 id="tTitle">Today</h1></div><button class="btn soft sm" id="tSpeak" aria-label="Read my day aloud">🔊 Read my day</button></div>
+    <div class="head"><div><div class="eyebrow" id="tEyebrow"></div><h1 id="tTitle">Today</h1></div></div>
     <div class="scroll" id="todayBody"></div>
   </section>
 
@@ -827,6 +853,7 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
     <div class="calhead">
       <div class="calnav">
         <h1 id="calTitle"></h1>
+        <button class="pdfb" id="calPdf" aria-label="Download as PDF">PDF</button>
         <button class="todayb" id="calToday">Today</button>
         <button class="ib" id="calPrev" aria-label="Earlier"><svg class="i"><use href="#i-left"/></svg></button>
         <button class="ib" id="calNext" aria-label="Later"><svg class="i"><use href="#i-right"/></svg></button>
@@ -1018,6 +1045,7 @@ const api = window.WW_TEST_API || {
   async signFiles(paths){ if(!paths.length) return {}; const {data}=await sb.storage.from("designs").createSignedUrls(paths,3600); const m={}; (data||[]).forEach(x=>{ if(x.signedUrl) m[x.path]=x.signedUrl; }); return m; },
   async uploadOwn(path, file){ return sb.storage.from("designs").upload(path, file, {upsert:false, contentType:file.type||undefined}); },
   addFileRow(row){ return sb.from("post_files").insert(row).select().single(); },
+  async deleteFile(f){ const a=await sb.storage.from("designs").remove([f.path]); if (a.error) return a; return sb.from("post_files").delete().eq("id",f.id); },
   async deleteFile(f){ await sb.storage.from("designs").remove([f.path]); return sb.from("post_files").delete().eq("id",f.id); },
 };
 
@@ -1113,7 +1141,7 @@ let postIndex = {};
 function postRowHtml(p){
   const st=p.status;
   return `<div class="prow"><span class="sw" style="background:${postColor(p)};border-radius:50%"></span>
-    <button class="t" data-post="${esc(p.id)}" style="text-align:left"><b>${esc(p.title)}</b><span>${esc(p.calNames)}${st.sent&&!st.made?" · with designer":""}${files(p).length?` · 📎 ${files(p).length} design${files(p).length>1?"s":""}`:""}</span></button>
+    <button class="t" data-post="${esc(p.id)}" style="text-align:left"><b>${esc(p.title)}</b><span>${esc(p.calNames)}${st.made&&!st.scheduled?" · <b class='schedme'>made, schedule it</b>":st.sent?" · with "+esc(designerName()):""}${files(p).length?` · 📎 ${files(p).length} design${files(p).length>1?"s":""}`:""}</span></button>
     <button class="st ${st.made?"on":""}" data-pk="${esc(p.id)}" data-f="made">Made</button>
     <button class="st ${st.scheduled?"on":""}" data-pk="${esc(p.id)}" data-f="scheduled">Scheduled</button></div>`;
 }
@@ -1130,7 +1158,7 @@ async function togglePost(p, field){
     ? await api.setPlannerTrack(p.key, date, field==="made"?{m:on}:field==="scheduled"?{s:on}:{q:on})
     : await api.setPostStatus(p.cal.id, p.key, {[field]:on});
   if (r?.error) return toast(r.error.message);
-  toast(on ? (field==="scheduled"?"Marked scheduled":field==="made"?"Marked made":"Marked with designer") : "Unticked");
+  toast(field==="sent" ? (on?`Assigned to ${designerName()} ✓`:`Taken back from ${designerName()}`) : on ? (field==="scheduled"?"Marked scheduled":"Marked made") : "Unticked");
   reload();
 }
 function postPill(st){ return st.scheduled?`<span class="pill ok">Scheduled</span>`:st.made?`<span class="pill todo">Made</span>`:`<span class="pill todo">To do</span>`; }
@@ -1318,8 +1346,6 @@ function renderToday(){
     </div>
     <div class="sec"><h2>World in 5 lines</h2></div>
     <div class="card" id="hlCard">${headlinesHtml()}</div>
-    <div class="sec"><h2>Your 24 hours</h2><div class="seg" id="dMode"><button data-m="day" class="${donutMode==="day"?"on":""}">Today</button><button data-m="week" class="${donutMode==="week"?"on":""}">This week</button></div></div>
-    <div class="card">${donutCardHtml(t)}</div>
     <div class="sec" id="postsSec"><h2>Posts today</h2></div>
     <div class="card">${pToday.length?pToday.map(postRowHtml).join(""):`<div class="empty">No posts due today.</div>`}</div>
     ${warnsHtml(alerts)}
@@ -1335,13 +1361,13 @@ function renderToday(){
   $("tWeek").onclick=()=>showTab("review");
   wireLifeToday(); wireSuggest(); loadHeadlines();
   $("tPosts").onclick=()=>$("postsSec").scrollIntoView({behavior:"smooth",block:"start"});
-  $("dMode").querySelectorAll("button").forEach(b=>b.onclick=()=>{ donutMode=b.dataset.m; store.set("donut",donutMode); renderToday(); });
 }
 
 /* ---------- CALENDAR ---------- */
 document.querySelectorAll("#calSeg button").forEach(b=>b.onclick=()=>{ calView=b.dataset.v; store.set("calView",calView); if (calDate.slice(0,7)===todayStr().slice(0,7)) calDate=todayStr(); renderCal(); });
 $("calPrev").onclick=()=>moveCal(-1); $("calNext").onclick=()=>moveCal(1);
 $("calToday").onclick=()=>{ calDate=todayStr(); renderCal(); };
+$("calPdf").onclick=()=>openCalPdf();
 function moveCal(dir){
   if (calView==="day") calDate=W.addDays(calDate,dir);
   else if (calView==="week") calDate=W.addDays(calDate,7*dir);
@@ -1671,8 +1697,9 @@ function openPost(p){
   sheet(`<div class="label">${p.source==="planner"?(it&&it.kind==="birthday"?"Birthday post":"College post"):p.source==="world"?"World day post":"Post"} · ${esc(fmtDay(p.key.split("@").pop(),{weekday:"long",day:"numeric",month:"long"}))}</div>
     <h2>${esc(p.title)}</h2>
     <div class="actions">${p.cals.map(c=>`<span class="tag"><i class="sw" style="background:${c.color}"></i>${esc(c.name)}</span>`).join("")}${it&&it.size==="major"?`<span class="tag">Major day</span>`:""}</div>
+    ${p.source==="planner"?`<button class="assignb ${st.sent?"on":""}" id="pAssign">${st.sent?`<span>✓ In ${esc(designerName())}'s work list</span><small>Tap to take it back</small>`:`<span>🎨 Assign to ${esc(designerName())}</span><small>It goes on his list; he uploads the design there</small>`}</button>`:""}
+    ${st.made&&!st.scheduled?`<div class="pmade">✅ Made${files(p).some(f=>f.uploaded_by==="designer")?` by ${esc(designerName())}`:""}. Schedule it now.</div>`:""}
     <div class="seg3">
-      ${p.source==="planner"?`<button data-f="sent" class="${st.sent?"on":""}">With designer</button>`:""}
       <button data-f="made" class="${st.made?"on":""}">Made</button>
       <button data-f="scheduled" class="${st.scheduled?"on":""}">Scheduled</button>
     </div>
@@ -1685,6 +1712,7 @@ function openPost(p){
       <button class="btn ghost" data-close>Close</button>
     </div>`);
   $("sheetRoot").querySelectorAll(".seg3 [data-f]").forEach(b=>b.onclick=async()=>{ closeSheet(); await togglePost(p,b.dataset.f); });
+  if ($("pAssign")) $("pAssign").onclick=async()=>{ closeSheet(); await togglePost(p,"sent"); };
   if ($("pFiles")) designsHtmlInto(p, $("pFiles"));
   if ($("pUp")) $("pUp").onchange=async()=>{ const date=p.key.split("@").pop(); let n=0;
     for (const f of $("pUp").files){ if(f.size>50*1024*1024){ toast(f.name+" is over 50 MB"); continue; }
@@ -2282,6 +2310,7 @@ function renderReview(){
   const pt=days.reduce((a,x)=>a+x.total,0), pd=days.reduce((a,x)=>a+x.done,0);
   const latest=reviews[0];
   $("reviewBody").innerHTML = `
+    <div class="card"><div class="line"><h3 style="margin:0">Your 24 hours</h3><div class="seg" id="dMode"><button data-m="day" class="${donutMode==="day"?"on":""}">Today</button><button data-m="week" class="${donutMode==="week"?"on":""}">This week</button></div></div>${donutCardHtml(t)}</div>
     <div class="card"><h3>Where your time goes</h3>${rows.length?barsHtml(rows,max):`<div class="empty">Nothing planned this week yet.</div>`}</div>
     <div class="card"><h3>Posts this week <span class="small muted">${pd} of ${pt} scheduled</span></h3>
       <div class="pdays">${days.map(x=>`<button class="pday ${x.d===t?"today":""}" data-day="${x.d}"><span class="pb"><i style="height:${x.total?Math.max(8,x.done/x.total*100):0}%"></i></span><b class="num">${x.total?x.done+"/"+x.total:"–"}</b><small>${fmtDay(x.d,{weekday:"short"}).slice(0,2)}</small></button>`).join("")}</div></div>
@@ -2293,6 +2322,7 @@ function renderReview(){
     <div class="card"><h3>Your best hours <span class="small muted">free and rested</span></h3>${bestHoursHtml()}</div>
     <div class="card"><h3>✨ AI tips</h3>${latest&&latest.items?.length?reviewHtml(latest,false):`<p class="small muted" style="margin:0">${aiOn?"Tap <b>AI tips</b> at the top and your AI looks at this week and gives you a few short tips.":"Turn on AI in Settings, then tap <b>AI tips</b> at the top for a few short tips about your week."}</p>`}</div>
     <div class="card"><h3>Screen time</h3>${screenChartHtml()}<div class="actions"><button class="btn soft sm" id="hScreen">Add last week's average</button></div></div>`;
+  $("dMode").querySelectorAll("button").forEach(b=>b.onclick=()=>{ donutMode=b.dataset.m; store.set("donut",donutMode); renderReview(); });
   $("hAdd").onclick=()=>openSleepEntry(todayStr());
   $("hShortcut").onclick=openShortcut;
   $("hScreen").onclick=openScreenEntry;
@@ -3079,8 +3109,8 @@ const personName = p => p ? (p.name || p.role_label || "Someone") : "Not given t
 function dueText(d){ if(!d) return ""; const t=todayStr(), n=W.dnum(d)-W.dnum(t);
   return n<0 ? `${-n} day${n<-1?"s":""} late` : n===0 ? "due today" : n===1 ? "due tomorrow" : n<7 ? `due ${fmtDay(d,{weekday:"short"})}` : `due ${fmtDay(d,{day:"numeric",month:"short"})}`; }
 function teamPosts(){
-  const t=todayStr(), to=W.addDays(t,7), list=occs(W.addDays(t,-4), W.addDays(to,1)), out=[];
-  for (let d=W.addDays(t,-3); d<=to; d=W.addDays(d,1)) groupPosts(postsFor(d,list)).filter(p=>p.source==="planner" && !p.status.scheduled && (d>=t || !p.status.made)).forEach(p=>{ postIndex[p.id]=p; out.push({p, date:d, status:p.status.made?"done":p.status.sent?"doing":"todo"}); });
+  const t=todayStr(), to=W.addDays(t,60), list=occs(W.addDays(t,-8), W.addDays(to,1)), out=[];
+  for (let d=W.addDays(t,-7); d<=to; d=W.addDays(d,1)) groupPosts(postsFor(d,list)).filter(p=>p.source==="planner" && p.status.sent && !p.status.scheduled && (d>=W.addDays(t,-7) || !p.status.made)).forEach(p=>{ postIndex[p.id]=p; out.push({p, date:d, status:p.status.made?"done":p.status.sent?"doing":"todo"}); });
   return out;
 }
 function teamCounts(pid){ const js=teamJobs.filter(j=>j.person_id===pid); const t=todayStr();
@@ -3102,7 +3132,7 @@ function jobRowHtml(j){
 function postJobHtml(x){
   const late=x.status!=="done" && x.date<todayStr();
   return `<div class="job ${x.status}"><i class="jb" style="background:${postColor(x.p)}"></i>
-    <button class="t" data-post="${esc(x.p.id)}"><b>📌 ${esc(x.p.title)}</b><span class="small muted">${esc(x.p.calNames)} · <span style="${late?"color:var(--bad);font-weight:800":""}">${esc(relDay(x.date))}</span> · from your planner</span></button>
+    <button class="t" data-post="${esc(x.p.id)}"><b>📌 ${esc(x.p.title)}</b><span class="small muted">${esc(x.p.calNames)} · <span style="${late?"color:var(--bad);font-weight:800":""}">${esc(relDay(x.date))}</span> · assigned post</span></button>
     <button class="stb ${x.status}" data-pst="${esc(x.p.id)}">${stLabel[x.status]}</button></div>`;
 }
 function sortJobs(a,b){ const o={doing:0,todo:1,done:2}; return o[a.status]-o[b.status] || ((b.priority==="urgent")-(a.priority==="urgent")) || (a.due||"9").localeCompare(b.due||"9") || a.created_at.localeCompare(b.created_at); }
@@ -3247,9 +3277,131 @@ async function designsHtmlInto(p, el){
   el.innerHTML=`<div class="small muted">Loading designs…</div>`;
   let urls={}; try { urls=await api.signFiles(list.map(f=>f.path)); } catch {}
   el.innerHTML=`<div class="dfiles">${list.map(f=>{ const u=urls[f.path]; const media=u&&/^image\//.test(f.mime||"")?`<img src="${esc(u)}" alt="" loading="lazy">`:u&&/^video\//.test(f.mime||"")?`<video src="${esc(u)}#t=0.5" muted playsinline preload="metadata"></video>`:esc((f.name.split(".").pop()||"file").toUpperCase());
-    return `<a class="dfile" href="${esc(u||"#")}" target="_blank" rel="noopener" download="${esc(f.name)}" title="${esc(f.name)}">${media}<span class="by">${f.uploaded_by==="me"?"You":"Designer"}</span></a>`; }).join("")}</div>
+    return `<span class="dwrap"><a class="dfile" href="${esc(u||"#")}" target="_blank" rel="noopener" download="${esc(f.name)}" title="${esc(f.name)}">${media}<span class="by">${f.uploaded_by==="me"?"You":esc(designerName())}</span></a><button class="ddel" data-fdel="${esc(f.id)}" aria-label="Delete this design">✕</button></span>`; }).join("")}</div>
     ${list.filter(f=>f.note).map(f=>`<div class="small" style="background:var(--sunk);border-radius:10px;padding:7px 10px">💬 ${esc(f.note)}</div>`).join("")}
-    <div class="small muted">Tap a design to open it, then Share to save it to Photos.</div>`;
+    <div class="small muted">Tap a design to open it, then Share to save it to Photos. ✕ deletes it.</div>`;
+  el.querySelectorAll("[data-fdel]").forEach(b=>b.onclick=async e=>{ e.preventDefault(); e.stopPropagation();
+    if (!b.dataset.armed){ b.dataset.armed=1; b.textContent="Delete?"; b.classList.add("armed"); setTimeout(()=>{ if(b.isConnected){ delete b.dataset.armed; b.textContent="✕"; b.classList.remove("armed"); } },3000); return; }
+    const f=postFiles.find(x=>x.id===b.dataset.fdel); if(!f) return;
+    const r=await api.deleteFile(f); if (r?.error) return toast(r.error.message);
+    postFiles=postFiles.filter(x=>x.id!==f.id); toast("Design deleted"); designsHtmlInto(p, el); render(); });
+}
+const designerName = () => { const d=(teamPeople||[]).find(x=>x.role==="designer"); return d ? (d.name || d.role_label || "your designer") : "your designer"; };
+
+/* ---------- CALENDAR PDF: week, month or six months, from the calendar's top bar ---------- */
+function loadScriptOnce(src){ return new Promise((ok,bad)=>{ if (document.querySelector(`script[data-src="${src}"]`)) return ok(); const el=document.createElement("script"); el.src=src; el.dataset.src=src; el.onload=ok; el.onerror=()=>bad(new Error("Couldn't load the PDF maker. Check the internet.")); document.head.appendChild(el); }); }
+async function pdfTools(){ if (!window.jspdf) await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); if (typeof pdfMonth!=="function") await loadScriptOnce("print-core.js"); return window.jspdf.jsPDF; }
+async function saveBlob(blob, name){
+  try { const file=new File([blob], name, {type:blob.type}); if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:name}); return true; } } catch(e){ if (e?.name==="AbortError") return false; }
+  const url=URL.createObjectURL(blob), a=document.createElement("a"); a.href=url; a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ a.remove(); URL.revokeObjectURL(url); },1500); return true;
+}
+const pdfText = s => String(s||"").replace(/[^\x20-\x7E -ÿ–—‘’“”•]/g,"").replace(/\s+/g," ").trim();
+const hexRgb = h => { const m=String(h||"#64748b").replace("#",""); const n=parseInt(m.length===3?m.split("").map(c=>c+c).join(""):m,16); return [(n>>16)&255,(n>>8)&255,n&255]; };
+/* everything on one day, for the "Everything" sheets: no sleep or prayers; daily shift and classes only on the week sheet */
+function pdfDayItems(d, list, withRoutine){
+  const vis=list.filter(o=>o.cal.visible!==false && !o.cal.archived), d0=W.dnum(d)*DAY, out=[];
+  vis.filter(o=>o.date===d && o.allDay && o.kind!=="post").forEach(o=>out.push({t:"", title:o.ev.title, color:colorOf(o), sort:-1}));
+  W.timed(vis).filter(o=>o.kind!=="sleep" && o.kind!=="prayer" && o.start>=d0 && o.start<d0+DAY && (withRoutine || !ROUTINE(o)) && !(o.ev&&o.ev.source==="reminder"))
+    .forEach(o=>out.push({t:tFull(o.start), title:o.ev.title, color:colorOf(o), sort:o.start}));
+  groupPosts(postsFor(d,list)).forEach(p=>out.push({t:"Post", title:p.title+(p.status.scheduled?" (scheduled)":""), color:postColor(p), sort:d0+DAY}));
+  return out.sort((a,b)=>a.sort-b.sort);
+}
+function pdfHead(doc, W_, title, sub){
+  doc.setFillColor(29,39,64); doc.rect(0,0,W_,18,"F");
+  doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.text(pdfText(title), 10, 11.5);
+  doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.text(pdfText(sub), W_-10, 11.5, {align:"right"});
+  doc.setTextColor(20,24,32);
+}
+function pdfFit(doc, text, w){ let s=pdfText(text); if (doc.getTextWidth(s)<=w) return s; while (s.length>1 && doc.getTextWidth(s+"…")>w) s=s.slice(0,-1); return s+"…"; }
+function weekPdf(J, mon){
+  const doc=new J({orientation:"landscape", unit:"mm", format:"a4"}), W_=297, H=210, mg=8, top=24, gap=2.5, colW=(W_-2*mg-6*gap)/7;
+  const sun=W.addDays(mon,6), list=occs(W.addDays(mon,-1), W.addDays(sun,1)), t=todayStr();
+  pdfHead(doc, W_, `Week: ${fmtDay(mon,{day:"numeric",month:"short"})} - ${fmtDay(sun,{day:"numeric",month:"short",year:"numeric"})}`, `WhatsWork · ${myName||""}`);
+  for (let i=0;i<7;i++){ const d=W.addDays(mon,i), x=mg+i*(colW+gap);
+    doc.setFillColor(d===t?49:238, d===t?87:240, d===t?232:245); doc.roundedRect(x, top, colW, 11, 2, 2, "F");
+    doc.setTextColor(d===t?255:20, d===t?255:24, d===t?255:32); doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text(fmtDay(d,{weekday:"short"}), x+3, top+5);
+    doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.text(fmtDay(d,{day:"numeric",month:"short"}), x+3, top+9);
+    doc.setTextColor(20,24,32); doc.setDrawColor(210,214,222); doc.roundedRect(x, top+12.5, colW, H-top-12.5-10, 2, 2, "S");
+    let y=top+18;
+    for (const it of pdfDayItems(d, list, true)){ if (y>H-16) { doc.setFontSize(7); doc.setTextColor(120,126,140); doc.text("+ more", x+3, y); break; }
+      const [r,g,b]=hexRgb(it.color); doc.setFillColor(r,g,b); doc.rect(x+2, y-3, 1.2, it.t?8:4.5, "F");
+      if (it.t){ doc.setFont("helvetica","bold"); doc.setFontSize(6.8); doc.setTextColor(100,106,120); doc.text(pdfText(it.t), x+4.5, y); y+=3.4; }
+      doc.setFont("helvetica","normal"); doc.setFontSize(7.8); doc.setTextColor(20,24,32);
+      const lines=doc.splitTextToSize(pdfText(it.title), colW-6).slice(0,2); doc.text(lines, x+4.5, y); y+=3.5*lines.length+2.6; }
+  }
+  doc.setFontSize(7); doc.setTextColor(120,126,140); doc.text("Sleep and prayer breaks are left out.", mg, H-4);
+  return doc;
+}
+function monthPdfAll(J, ym){
+  const doc=new J({orientation:"landscape", unit:"mm", format:"a4"}), W_=297, H=210, mg=8, top=26;
+  const y=+ym.slice(0,4), m=+ym.slice(5,7), first=ym+"-01", n=dim(y,m), lead=(W.weekday(W.dnum(first))+6)%7, rows=Math.ceil((lead+n)/7);
+  const cw=(W_-2*mg)/7, ch=(H-top-10)/rows, list=occs(W.addDays(first,-1), W.addDays(ym+"-"+String(n).padStart(2,"0"),1)), t=todayStr();
+  pdfHead(doc, W_, dateObj(first).toLocaleDateString("en-GB",{month:"long",year:"numeric"}), `WhatsWork · ${myName||""}`);
+  ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((w,i)=>{ doc.setFont("helvetica","bold"); doc.setFontSize(8.5); doc.setTextColor(100,106,120); doc.text(w, mg+i*cw+2, top-2); });
+  for (let k=0;k<rows*7;k++){ const x=mg+(k%7)*cw, yy=top+Math.floor(k/7)*ch, day=k-lead+1;
+    doc.setDrawColor(205,210,220); doc.rect(x, yy, cw, ch, "S");
+    if (day<1 || day>n) { doc.setFillColor(247,248,250); doc.rect(x+0.2, yy+0.2, cw-0.4, ch-0.4, "F"); continue; }
+    const d=ym+"-"+String(day).padStart(2,"0");
+    if (d===t){ doc.setFillColor(49,87,232); doc.circle(x+4.6, yy+4.4, 3.2, "F"); doc.setTextColor(255,255,255); } else doc.setTextColor(20,24,32);
+    doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.text(String(day), x+4.6, yy+5.6, {align:"center"});
+    let ly=yy+10.5; const items=pdfDayItems(d, list, false);
+    for (let i=0;i<items.length;i++){ const it=items[i];
+      if (ly>yy+ch-1.5){ doc.setFontSize(6); doc.setTextColor(120,126,140); doc.text(`+${items.length-i} more`, x+2, yy+ch-1.2); break; }
+      const [r,g,b]=hexRgb(it.color); doc.setFillColor(r,g,b); doc.rect(x+1.4, ly-2.3, 1, 2.8, "F");
+      doc.setFont("helvetica","normal"); doc.setFontSize(6.4); doc.setTextColor(20,24,32);
+      doc.text(pdfFit(doc, (it.t&&it.t!=="Post"?it.t.replace(/\s?(AM|PM)$/i,m=>m.toLowerCase().trim())+" ":"")+it.title, cw-4), x+3, ly); ly+=3.2; }
+  }
+  doc.setFontSize(7); doc.setTextColor(120,126,140); doc.text("Daily shift, classes, sleep and prayer breaks are left out to keep the boxes readable.", mg, H-4);
+  return doc;
+}
+let pdfOpts = store.get("pdfOpts", {span:"month", what:"all", college:"both", format:"pdf", blank:false});
+function openCalPdf(){
+  const o={...pdfOpts};
+  const draw=()=>{
+    if (o.span==="week") { o.what="all"; o.format="pdf"; }
+    if (o.span==="six") o.what="posts";
+    if (o.what==="all") o.format="pdf";
+    const ym=calDate.slice(0,7), mon=mondayOf(calDate);
+    const label = o.span==="week" ? `${fmtDay(mon,{day:"numeric",month:"short"})} – ${fmtDay(W.addDays(mon,6),{day:"numeric",month:"short"})}` : o.span==="month" ? dateObj(ym+"-01").toLocaleDateString("en-GB",{month:"long",year:"numeric"}) : `${dateObj(ym+"-01").toLocaleDateString("en-GB",{month:"short"})} – ${dateObj(ymAdd(ym,5)+"-01").toLocaleDateString("en-GB",{month:"short",year:"numeric"})}`;
+    const seg=(id,opts,cur,dis)=>`<div class="seg3" id="${id}">${opts.map(([v,l])=>`<button type="button" data-v="${v}" class="${cur===v?"on":""}" ${dis&&dis.includes(v)?"disabled":""}>${l}</button>`).join("")}</div>`;
+    sheet(`<h2>Download</h2>
+      ${seg("pdSpan",[["week","Week"],["month","Month"],["six","6 months"]],o.span)}
+      <div class="pdlabel">${esc(label)}</div>
+      <div class="fl"><span class="label">What's on it</span>${seg("pdWhat",[["all","Everything"],["posts","College posts"]],o.what,o.span==="week"?["posts"]:o.span==="six"?["all"]:[])}</div>
+      ${o.what==="posts"?`<div class="fl"><span class="label">College</span>${seg("pdCol",[["both","Both"],["superior","Superior"],["law","AILC"]],o.college)}</div>
+        <div class="fl"><span class="label">File</span>${seg("pdFmt",[["pdf","PDF"],["docx","Word"]],o.format)}</div>
+        <label class="vitem" style="border:0;padding:0"><input type="checkbox" id="pdBlank" ${o.blank?"checked":""}><span class="t"><b>Empty boxes</b><span class="small muted">Dates only, to write on</span></span></label>`
+        :`<div class="small muted">${o.span==="week"?"Every day of the week with times, your shift, classes, meetings and posts.":"Meetings, events and posts in each day's box."}</div>`}
+      <div class="small muted">It starts from the ${o.span==="week"?"week":"month"} the calendar is showing. Move the calendar first to pick another.</div>
+      <div class="actions"><button class="btn" id="pdGo">Download</button><button class="btn ghost" data-close>Cancel</button></div>
+      <button class="donebtn" id="pdPlanner" style="text-align:left">Open the full college planner (events, backup and restore)</button>`);
+    const wire=(id,k)=>$(id)?.querySelectorAll("button").forEach(b=>b.onclick=()=>{ if(b.disabled) return; o[k]=b.dataset.v; draw(); });
+    wire("pdSpan","span"); wire("pdWhat","what"); wire("pdCol","college"); wire("pdFmt","format");
+    if ($("pdBlank")) $("pdBlank").onchange=()=>{ o.blank=$("pdBlank").checked; };
+    $("pdPlanner").onclick=()=>{ closeSheet(); openPlanner(); };
+    $("pdGo").onclick=async()=>{
+      const b=$("pdGo"); b.disabled=true; b.textContent="Making it…";
+      try {
+        const J=await pdfTools(); pdfOpts={...o}; store.set("pdfOpts",pdfOpts);
+        let blob, name;
+        if (o.what==="all") {
+          if (o.span==="week") { blob=weekPdf(J, mon).output("blob"); name=`Week ${mon}.pdf`; }
+          else { blob=monthPdfAll(J, ym).output("blob"); name=`Calendar ${label}.pdf`; }
+        } else {
+          if (!plannerState) throw new Error("The college planner hasn't loaded yet");
+          const y=+ym.slice(0,4), m=+ym.slice(5,7), opts={filter:o.college, cats:{}, blank:!!o.blank};
+          const who=o.college==="both"?"Master":o.college==="law"?"Allama Iqbal Law College":"Superior College";
+          const kind=o.span==="six"?"six":"month";
+          if (o.format==="docx") { blob=new Blob([buildDocx(plannerState, kind, y, m, opts)], {type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}); }
+          else blob=(kind==="month"?pdfMonth(J, plannerState, y, m, opts):pdfSix(J, plannerState, y, m, opts)).output("blob");
+          name=`Planner ${kind==="month"?label:sixRangeLabel(y,m)} - ${who}.${o.format==="docx"?"docx":"pdf"}`;
+        }
+        if (await saveBlob(blob, name)) closeSheet();
+      } catch(e){ toast("Couldn't make the file: "+e.message); }
+      if ($("pdGo")) { $("pdGo").disabled=false; $("pdGo").textContent="Download"; }
+    };
+  };
+  draw();
 }
 
 /* ---------- SETTINGS ---------- */
@@ -3263,54 +3415,69 @@ async function renderSettings(){
   try{ const {data}=await api.getAi(); ai=(data&&data[0])||ai; }catch{}
   aiProvider=ai.provider||"gemini";
   const billLabel={paid:"Paid",unpaid:"Unpaid",personal:"Personal"};
+  const notifOn = subbed&&perm==="granted";
+  const row = (id, ic, title, sub) => `<button class="calrow" id="${id}"><span class="srow-ic">${ic}</span><span class="t"><b>${title}</b>${sub?`<span class="small muted">${sub}</span>`:""}</span>${icon("right")}</button>`;
   $("settingsBody").innerHTML = `
-  <div class="card"><div class="line"><h3><span style="display:flex;gap:8px;align-items:center">${icon("bell")} Notifications</span></h3><span class="status ${subbed&&perm==="granted"?"ok":perm==="denied"?"bad":""}">${subbed&&perm==="granted"?"On":perm==="denied"?"Blocked":"Off"}</span></div>
-    <p class="small muted" style="margin:0">Pick what you hear about and how early. 🔔 plays the phone's notification sound, 🔕 arrives quietly.</p>
-    <div id="nPrefs">${notifyRowsHtml()}</div>
-    <button class="calrow" id="sAlarms"><span style="font-size:19px;width:22px;text-align:center">⏰</span><span class="t"><b>Alarms on your iPhone</b><span class="small muted">${[notify.alarms?.wake&&"wake-up",notify.alarms?.shift&&"before shift",notify.alarms?.meeting&&"before meetings"].filter(Boolean).join(", ")||"Off"} · set by a Shortcut</span></span>${icon("right")}</button>
+  <div class="card sme"><span class="sav">${esc((myName||me.email||"?").charAt(0).toUpperCase())}</span><span class="t"><b>${esc(myName||"You")}</b><span class="small muted">${esc(me.email||"")}</span></span></div>
+
+  <div class="sgh">Notifications</div>
+  <div class="card sgc">
+    <div class="line"><span class="t"><b>On this phone</b><span class="small muted">🔔 plays a sound, 🔕 arrives quietly</span></span><span class="status ${notifOn?"ok":perm==="denied"?"bad":""}">${notifOn?"On":perm==="denied"?"Blocked":"Off"}</span></div>
     ${!pushOk ? (ios&&!standalone ? `<p class="err">On iPhone, add WhatsWork to your Home Screen first (Share, then Add to Home Screen), open it from there and come back here.</p>` : `<p class="err">This browser can't receive notifications.</p>`)
       : perm==="denied" ? `<p class="err">Notifications are blocked for this app. Allow them in your phone's settings, then come back.</p>`
-      : `<div class="actions">${subbed?`<button class="btn soft sm" id="sTest">Send a test</button><button class="btn ghost sm" id="sPushOff">Turn off on this device</button>`:`<button class="btn" id="sPushOn">${icon("bell")} Turn on notifications</button>`}</div>`}</div>
+      : `<div class="actions">${subbed?`<button class="btn soft sm" id="sTest">Send a test</button><button class="btn ghost sm" id="sPushOff">Turn off on this device</button>`:`<button class="btn" id="sPushOn">${icon("bell")} Turn on notifications</button>`}</div>`}
+    <details class="sdet"><summary>What you're told about, and how early</summary><div id="nPrefs">${notifyRowsHtml()}</div></details>
+    ${row("sAlarms","⏰","Alarms on your iPhone",(([notify.alarms?.wake&&"wake-up",notify.alarms?.shift&&"before shift",notify.alarms?.meeting&&"before meetings"].filter(Boolean).join(", "))||"Off")+" · set by a Shortcut")}
+  </div>
 
-  <div class="card"><div class="line"><h3><span style="display:flex;gap:8px;align-items:center">${icon("spark")} AI</span></h3><label class="switch"><input type="checkbox" id="sAi" ${ai.enabled?"checked":""}><span></span></label></div>
-    <p class="small muted" style="margin:0">${aiOn?"✅ AI is working. ":""}It understands what you say when you add things, and gives weekly tips. Recommended: Gemini with the model gemini-3.5-flash-lite.</p>
-    <div class="providers" id="sProv">${Object.entries(AI_PROVIDERS).map(([k,v])=>`<button data-k="${k}" class="${k===aiProvider?"on":""}">${v.name}<small>${v.note}</small></button>`).join("")}</div>
-    <label class="fl"><span class="label">Model</span><input id="sModel" class="field" value="${esc(ai.model||AI_PROVIDERS[aiProvider].model)}"></label>
-    <label class="fl"><span class="label">API key</span><input id="sKey" class="field" type="password" autocomplete="off" placeholder="${ai.has_key?"Saved ("+esc(ai.key_hint||"")+"). Paste a new one to replace":"Paste your API key"}"></label>
-    <div class="small muted" id="sKeyHelp">Get a key at <a href="${AI_PROVIDERS[aiProvider].keyUrl}" target="_blank" rel="noopener" style="color:var(--brand)">${AI_PROVIDERS[aiProvider].keyUrl.replace("https://","")}</a>. It's stored on the server and never shown again.</div>
-    <div class="actions"><button class="btn sm" id="sAiSave">Save AI settings</button>${ai.has_key?`<button class="btn ghost sm" id="sKeyDel">Remove key</button>`:""}</div></div>
+  <div class="sgh">Calendars</div>
+  <div class="card sgc">
+    ${cals.map(c=>`<button class="calrow" data-cal="${c.id}"><i class="sw" style="background:${c.color}"></i><span class="t"><b>${esc(c.name)}</b><span class="small muted">${billLabel[c.billing]||""}${c.kind==="planner"?" · college posts":""}${c.follows_world_days?" · posts on world days":""}${c.visible===false?" · hidden":""}</span></span>${icon("right")}</button>`).join("")}
+    <button class="btn soft sm" id="sAddCal" style="justify-self:start">${icon("plus")} Add a calendar</button>
+    <details class="sdet"><summary>What the colours mean</summary>${legendHtml()}<p class="small muted" style="margin:6px 0 0">Everything is one calendar. The colour tells you what kind of thing it is.</p></details>
+  </div>
 
-  <div class="card"><h3><span style="display:flex;gap:8px;align-items:center">${icon("spark")} Designer link</span></h3>
-    <p class="small muted" style="margin:0">Your designer uploads finished posts here; you see them on each post.</p>
-    <button class="calrow" id="sDesigner2"><span class="t"><b>Make or share the designer link</b></span>${icon("right")}</button></div>
+  <div class="sgh">College posts</div>
+  <div class="card sgc">
+    ${row("sBdays",icon("gift"),"Faculty birthdays",`${(plannerState?.birthdays||[]).length} names`)}
+    ${row("sNotes",icon("q"),"To confirm",`${(plannerState?.notes||[]).length} waiting for a date`)}
+    <div class="small muted">Posts, world days and birthdays show on your calendar. Tap one there to assign it, tick it or edit it. PDF sheets are under the <b>PDF</b> button on the Calendar.</div>
+  </div>
 
-  <div class="card"><h3>Colours</h3>${legendHtml()}<p class="small muted" style="margin:0">Everything is one calendar. The colour tells you what kind of thing it is.</p></div>
+  <div class="sgh">AI</div>
+  <div class="card sgc">
+    <div class="line"><span class="t"><b>${ai.enabled?(aiOn?"✅ Working":"On"):"Off"}</b><span class="small muted">Understands what you say or type when you add things, and gives weekly tips</span></span><label class="switch"><input type="checkbox" id="sAi" ${ai.enabled?"checked":""}><span></span></label></div>
+    <details class="sdet"><summary>Provider, model and key</summary>
+      <p class="small muted" style="margin:0">Recommended: Gemini with the model gemini-3.5-flash-lite.</p>
+      <div class="providers" id="sProv">${Object.entries(AI_PROVIDERS).map(([k,v])=>`<button data-k="${k}" class="${k===aiProvider?"on":""}">${v.name}<small>${v.note}</small></button>`).join("")}</div>
+      <label class="fl"><span class="label">Model</span><input id="sModel" class="field" value="${esc(ai.model||AI_PROVIDERS[aiProvider].model)}"></label>
+      <label class="fl"><span class="label">API key</span><input id="sKey" class="field" type="password" autocomplete="off" placeholder="${ai.has_key?"Saved ("+esc(ai.key_hint||"")+"). Paste a new one to replace":"Paste your API key"}"></label>
+      <div class="small muted" id="sKeyHelp">Get a key at <a href="${AI_PROVIDERS[aiProvider].keyUrl}" target="_blank" rel="noopener" style="color:var(--brand)">${AI_PROVIDERS[aiProvider].keyUrl.replace("https://","")}</a>. It's stored on the server and never shown again.</div>
+      <div class="actions"><button class="btn sm" id="sAiSave">Save AI settings</button>${ai.has_key?`<button class="btn ghost sm" id="sKeyDel">Remove key</button>`:""}</div>
+    </details>
+  </div>
 
-  <div class="card"><h3>📱 Home Screen widget</h3><p class="small muted" style="margin:0">See your next activities and today's posts on your iPhone Home Screen.</p>
-    <button class="calrow" id="sWidget"><span class="t"><b>Set up the widget and voice button</b><span class="small muted">for your Home Screen</span></span>${icon("right")}</button></div>
+  <div class="sgh">Your phone</div>
+  <div class="card sgc">
+    ${row("sWidget","📱","Home Screen widget","Coming up and a mic button on your Home Screen")}
+    <details class="sdet"><summary>Install on your phone</summary><p class="small muted" style="margin:0"><b>iPhone (Safari):</b> Share, then Add to Home Screen, then open it from the Home Screen.<br><b>Android (Chrome):</b> menu, then Install app.</p></details>
+  </div>
 
-  <details class="card more-set"><summary><h3 style="margin:0">More settings</h3></summary>
-  <div class="card"><h3><span style="display:flex;gap:8px;align-items:center">${icon("layers")} Calendars</span></h3>
-    <div>${cals.map(c=>`<button class="calrow" data-cal="${c.id}"><i class="sw" style="background:${c.color}"></i><span class="t"><b>${esc(c.name)}</b><span class="small muted">${billLabel[c.billing]||""}${c.kind==="planner"?" · college posts":""}${c.follows_world_days?" · posts on world days":""}${c.visible===false?" · hidden":""}</span></span>${icon("right")}</button>`).join("")}</div>
-    <button class="btn soft" id="sAddCal">${icon("plus")} Add a calendar</button></div>
+  <div class="sgh">Your data</div>
+  <div class="card sgc">
+    <div class="small muted">Everything is backed up on the server every night at 3:15 AM, and the last 30 days are kept.</div>
+    ${row("sBackup","💾","College planner backup file","Save or restore a copy of the college planner")}
+  </div>
 
-  <div class="card"><h3><span style="display:flex;gap:8px;align-items:center">${icon("pin")} College planner</span></h3>
-    <p class="small muted" style="margin:0">College posts, world days and birthdays show on your calendar. Tap any post there to tick it or edit it.</p>
-    <button class="calrow" id="sBdays">${icon("gift")}<span class="t"><b>Faculty birthdays</b><span class="small muted">${(plannerState?.birthdays||[]).length} names</span></span>${icon("right")}</button>
-    <button class="calrow" id="sNotes">${icon("q")}<span class="t"><b>To confirm</b><span class="small muted">${(plannerState?.notes||[]).length} waiting for a date</span></span>${icon("right")}</button>
-    <button class="calrow" id="sDesigner">${icon("spark")}<span class="t"><b>Designer portal</b><span class="small muted">A link for your designer to upload finished posts</span></span>${icon("right")}</button>
-    <button class="calrow" id="sSheets">${icon("layers")}<span class="t"><b>Printable sheets and backup</b><span class="small muted">Month and six-month PDF or Word sheets, backup</span></span>${icon("right")}</button></div>
-
-  <div class="card"><h3><span style="display:flex;gap:8px;align-items:center">${icon("user")} You</span></h3>
-    <input id="sName" class="field" value="${esc(myName)}" maxlength="60">
-    <div class="small muted">${esc(me.email||"")}</div>
-    <div class="actions"><button class="btn soft sm" id="sNameSave">Save name</button><button class="btn ghost sm" id="sOut">Sign out</button></div></div>
-
-  <div class="card"><h3><span style="display:flex;gap:8px;align-items:center">${icon("phone")} Install on your phone</span></h3>
-    <p class="small muted" style="margin:0"><b>iPhone (Safari):</b> Share, then Add to Home Screen, then open it from the Home Screen.<br><b>Android (Chrome):</b> menu, then Install app.</p></div></details>`;
+  <div class="sgh">Account</div>
+  <div class="card sgc">
+    <label class="fl"><span class="label">Your name</span><div class="line"><input id="sName" class="field" value="${esc(myName)}" maxlength="60"><button class="btn soft sm" id="sNameSave">Save</button></div></label>
+    <button class="btn ghost sm" id="sOut" style="justify-self:start">Sign out</button>
+  </div>
+  <div style="height:24px"></div>`;
   $("settingsBody").querySelectorAll("[data-cal]").forEach(b=>b.onclick=()=>openCalendar(calById(b.dataset.cal)));
   $("sAddCal").onclick=()=>openCalendar(null);
-  $("sBdays").onclick=openBirthdays; $("sDesigner").onclick=openDesignerPortal; $("sDesigner2").onclick=openDesignerPortal; $("sWidget").onclick=openWidget; $("sAlarms").onclick=openAlarms; wireNotify(); $("sNotes").onclick=openNotes; $("sSheets").onclick=openPlanner;
+  $("sBdays").onclick=openBirthdays; $("sWidget").onclick=openWidget; $("sAlarms").onclick=openAlarms; wireNotify(); $("sNotes").onclick=openNotes; $("sBackup").onclick=openPlanner;
   $("sNameSave").onclick=async()=>{ const n=$("sName").value.trim(); if(!n) return; const r=await api.setName(n); if(r.error) return toast(r.error.message); myName=n; toast("Name saved"); };
   $("sOut").onclick=async()=>{ await api.signOut(); location.reload(); };
   const on=$("sPushOn"); if(on) on.onclick=enablePush;
@@ -3417,18 +3584,29 @@ function wireLifeToday(){
   $("todayBody").querySelectorAll("[data-paid]").forEach(x=>x.onclick=()=>markPaid(x.dataset.paid));
 }
 /* worth knowing: major events in Pakistan, Sargodha, Lahore and Islamabad, found by a daily web check */
+/* Worth knowing: 4 at a time. "Load more" means you've read these, so the next ones show. "Keep" holds one until its date passes. */
+function suggestLists(t){
+  const valid=(life.suggest||[]).filter(x=>!x.hide && (!x.date || x.date>=t)).sort((a,b)=>(a.date||"9").localeCompare(b.date||"9"));
+  return {kept:valid.filter(x=>x.keep), unread:valid.filter(x=>!x.keep && !x.read)};
+}
 function suggestHtml(t){
-  const items=(life.suggest||[]).filter(x=>!x.hide && (!x.date || x.date>=t)).sort((a,b)=>(a.date||"9").localeCompare(b.date||"9")).slice(0,6);
-  if (!items.length) return "";
-  return `<div class="sec"><h2>Worth knowing</h2><span class="small muted">events and news near you</span></div>
-    <div class="card">${items.map(x=>`<div class="sg"><span class="sgd">${x.date?`<b>${esc(fmtDay(x.date,{day:"numeric"}))}</b><small>${esc(fmtDay(x.date,{month:"short"}))}</small>`:"📰"}</span>
+  if (!(life.suggest||[]).length) return "";
+  const {kept, unread}=suggestLists(t), shown=unread.slice(0,4), left=unread.length-shown.length;
+  const row=x=>`<div class="sg ${x.keep?"kept":""}"><span class="sgd">${x.date?`<b>${esc(fmtDay(x.date,{day:"numeric"}))}</b><small>${esc(fmtDay(x.date,{month:"short"}))}</small>`:"📰"}</span>
       <span class="sgt"><b>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`:esc(x.title)}</b><small>${esc([x.place,x.why].filter(Boolean).join(" · "))}</small></span>
-      <span class="sga">${x.date&&!x.added?`<button class="btn soft sm" data-sgadd="${esc(x.id)}">Add</button>`:x.added?`<span class="pill ok">Added</span>`:""}<button class="ib" data-sghide="${esc(x.id)}" aria-label="Hide">✕</button></span></div>`).join("")}</div>`;
+      <span class="sga">${x.date&&!x.added?`<button class="btn soft sm" data-sgadd="${esc(x.id)}">Add</button>`:x.added?`<span class="pill ok">Added</span>`:""}<button class="btn ${x.keep?"":"ghost"} sm" data-sgkeep="${esc(x.id)}" aria-pressed="${x.keep?"true":"false"}">${x.keep?"Kept":"Keep"}</button><button class="ib" data-sghide="${esc(x.id)}" aria-label="Hide">✕</button></span></div>`;
+  return `<div class="sec"><h2>Worth knowing</h2><span class="small muted">events and news near you</span></div>
+    <div class="card">${kept.map(row).join("")}${shown.map(row).join("")}
+      ${!shown.length?`<div class="empty">Nothing new. Fresh items come in 4 times a day.</div>`:""}
+      ${shown.length?`<button class="donebtn sgmore" id="sgMore">${left?`Load more (${left})`:"Mark these as read"}</button>`:""}</div>`;
 }
 function wireSuggest(){
   const root=$("todayBody");
-  root.querySelectorAll("[data-sghide]").forEach(b=>b.onclick=async()=>{ const x=life.suggest.find(y=>y.id===b.dataset.sghide); if(!x) return; x.hide=true; await saveLife("suggest"); renderToday(); });
-  root.querySelectorAll("[data-sgadd]").forEach(b=>b.onclick=async()=>{ const x=life.suggest.find(y=>y.id===b.dataset.sgadd); if(!x) return;
+  const find=id=>(life.suggest||[]).find(y=>y.id===id);
+  root.querySelectorAll("[data-sghide]").forEach(b=>b.onclick=async()=>{ const x=find(b.dataset.sghide); if(!x) return; x.hide=true; await saveLife("suggest"); renderToday(); });
+  root.querySelectorAll("[data-sgkeep]").forEach(b=>b.onclick=async()=>{ const x=find(b.dataset.sgkeep); if(!x) return; x.keep=!x.keep; if(!x.keep) x.read=true; await saveLife("suggest"); toast(x.keep?(x.date?"Kept until "+fmtDay(x.date,{day:"numeric",month:"short"}):"Kept until you remove it"):"Not kept"); renderToday(); });
+  if ($("sgMore")) $("sgMore").onclick=async()=>{ const {unread}=suggestLists(todayStr()); unread.slice(0,4).forEach(x=>x.read=true); await saveLife("suggest"); renderToday(); };
+  root.querySelectorAll("[data-sgadd]").forEach(b=>b.onclick=async()=>{ const x=find(b.dataset.sgadd); if(!x) return;
     const cal=cals.find(c=>c.billing==="personal")||cals[0];
     const r=await api.saveEvent({calendar_id:cal.id, title:x.title.slice(0,140), kind:"personal", date:x.date, start_time:null, end_time:null, repeat:"none", repeat_days:[], repeat_until:null, notes:[x.place,x.url].filter(Boolean).join(" · ")||null});
     if (r.error) return toast(r.error.message); x.added=true; await saveLife("suggest"); toast("Added to your calendar"); reload(); });
@@ -3459,14 +3637,6 @@ function dayText(){
   if (headlines.items?.length) x+=`In the news. ${headlines.items.map(h=>h.title).join(". ")}.`;
   return x;
 }
-$("tSpeak").onclick=()=>{
-  if (!("speechSynthesis" in window)) return toast("This phone can't read aloud here");
-  const b=$("tSpeak");
-  if (speechSynthesis.speaking) { speechSynthesis.cancel(); b.textContent="🔊 Read my day"; return; }
-  const u=new SpeechSynthesisUtterance(dayText()); u.lang="en-GB"; u.rate=1;
-  u.onend=u.onerror=()=>{ b.textContent="🔊 Read my day"; };
-  b.textContent="⏹ Stop"; speechSynthesis.speak(u);
-};
 /* best hours: how often each hour was free and rested over the last two weeks */
 function bestHoursHtml(){
   const t=todayStr(), from=W.addDays(t,-14), list=occs(W.addDays(from,-1),t), vis=W.timed(list.filter(o=>o.cal.visible!==false));

@@ -741,6 +741,34 @@ async function setTrack(uid: string, key: string, date: string, patch: Record<st
   if (ex) await sql`update public.planner_docs set json = ${json}, v = coalesce(v, 0) + 1 where user_id = ${uid} and name = ${name}`;
   else await sql`insert into public.planner_docs (user_id, name, json) values (${uid}, ${name}, ${json})`;
 }
+/* uploading and removing finished designs: used by the old designer link and by the designer's Team link */
+async function postFileAction(uid: string, body: any, who: string, action: string) {
+  const key = String(body.item_key || ""), date = String(body.date || "");
+  if (action === "delete") {
+    const [f] = await sql`delete from public.post_files where id = ${String(body.id)} and user_id = ${uid} and uploaded_by = 'designer' returning path`;
+    if (f) await fetch(`${SUPABASE_URL}/storage/v1/object/designs`, { method: "DELETE", headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: [f.path] }) });
+    return { ok: true };
+  }
+  if (!/^.{1,180}@\d{4}-\d{2}-\d{2}$/.test(key) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !key.endsWith("@" + date)) return { error: "Bad post" };
+  if (action === "upload") {
+    const name = String(body.name || "file").replace(/[^\w.\- ()]+/g, "_").slice(-120);
+    if ((Number(body.size) || 0) > 50 * 1024 * 1024) return { error: "Files can be up to 50 MB." };
+    const path = `${uid}/${date}/${crypto.randomUUID().slice(0, 8)}-${name}`;
+    const j = await storageFetch(`/object/upload/sign/designs/${path.split("/").map(encodeURIComponent).join("/")}`, {});
+    return { path, uploadUrl: `${SUPABASE_URL}/storage/v1${j.url}` };
+  }
+  if (action === "saved") {
+    const path = String(body.path || "");
+    if (!path.startsWith(uid + "/" + date + "/")) return { error: "Bad file" };
+    await sql`insert into public.post_files (user_id, item_key, post_date, title, path, name, mime, size, uploaded_by, note)
+      values (${uid}, ${key}, ${date}, ${String(body.title || "").slice(0, 200)}, ${path}, ${String(body.name || "file").slice(0, 200)}, ${String(body.mime || "").slice(0, 100)}, ${Number(body.size) || 0}, 'designer', ${body.note ? String(body.note).slice(0, 1000) : null})
+      on conflict (path) do nothing`;
+    await setTrack(uid, key, date, { q: true, m: true });
+    await pushTo([uid], { title: `🎨 ${who ? who + " made" : "New design"}: ${String(body.title || "a post").slice(0, 70)}`, body: `It's ready. Schedule the post for ${date}.`, tag: "design-" + key, url: `./?d=${date}` });
+    return { ok: true };
+  }
+  return { error: "unknown action" };
+}
 async function designer(body: any) {
   const who = await designerUser(body.key);
   if (!who) return { error: "This link doesn't work any more. Ask for a new one." };
@@ -791,18 +819,23 @@ async function team(body: any) {
   if (!p) return { error: "This link doesn't work any more. Ask for a new one." };
   const uid = p.user_id, who = p.name || p.role_label || "Your team";
   if (body.action === "team_list") {
-    const tz = await tzOf(uid), today = localParts(tz).date;
+    const tz = await tzOf(uid), today = localParts(tz).date, W = WWCore as any;
     const jobs = await sql`select id, title, client, brief, refs, due, priority, status, done_at, updated_at from public.team_jobs
       where user_id = ${uid} and person_id = ${p.id} and (status <> 'done' or done_at > now() - interval '14 days')
       order by (status = 'done'), (priority = 'urgent') desc, due nulls last, created_at`;
     let posts: any[] = [];
     if (p.role === "designer") {
-      const d = await designerList(uid, 21);
-      posts = (d.posts || []).filter((x: any) => !x.status.scheduled && (x.date >= today || !x.status.made)).map((x: any) => ({
+      /* only the posts Ateeb assigned (sent to the designer), until they're scheduled */
+      const d = await designerList(uid, 60);
+      posts = (d.posts || []).filter((x: any) => x.status.sent && !x.status.scheduled && (x.date >= W.addDays(today, -7) || !x.status.made)).map((x: any) => ({
         key: x.key, date: x.date, title: x.title, college: x.collegeName, size: x.size, birthday: x.birthday,
-        status: x.status.made ? "done" : x.status.sent ? "doing" : "todo" }));
+        status: x.status.made ? "done" : "todo", files: (x.files || []).map((f: any) => ({ id: f.id, name: f.name, mime: f.mime, url: f.url, by: f.by })) }));
     }
     return { name: who, role: p.role, role_label: p.role_label || "", today, jobs: (jobs as any[]).map((j) => ({ ...j, due: j.due ? String(j.due instanceof Date ? j.due.toISOString() : j.due).slice(0, 10) : null })), posts };
+  }
+  if (body.action === "team_upload" || body.action === "team_saved" || body.action === "team_delete") {
+    if (p.role !== "designer") return { error: "Only the designer can upload designs" };
+    return await postFileAction(uid, body, p.name || "", body.action.slice(5));
   }
   if (body.action === "team_status") {
     const st = String(body.status || "");
