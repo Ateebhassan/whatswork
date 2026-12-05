@@ -780,6 +780,9 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
 .sgd b{font-size:15px;font-weight:800;color:var(--brand)} .sgd small{font-size:9.5px;font-weight:800;color:var(--brand)}
 .sgt{display:grid;gap:1px;min-width:0}.sgt b{font-size:13.5px;line-height:1.25}.sgt a{color:inherit;text-decoration:none}.sgt small{font-size:11.5px;color:var(--muted)}
 .sga{display:flex;align-items:center;gap:2px}
+.wad{font-size:18px;padding:7px 0;background:var(--sunk)}
+.sg.wa.hot .wad{background:color-mix(in srgb,var(--warn) 25%,transparent)}
+.sg.wa.hot .sgt b{color:var(--warn-ink)}
 /* month grid */
 .mg-head{display:grid;grid-template-columns:repeat(7,1fr);padding:0 max(4px,env(safe-area-inset-right)) 2px max(4px,env(safe-area-inset-left));text-align:center;font-size:10.5px;font-weight:800;color:var(--muted)}
 .mg-head .we{color:var(--brand)}
@@ -946,6 +949,7 @@ function relDay(s){ const t=todayStr(); if(s===t) return "Today"; if(s===W.addDa
 
 /* ---------- data ---------- */
 let sb = null, me = null, myName = "", cals = [], events = [], postRows = [], plannerTracks = {}, plannerState = null;
+let waItems = [];
 let aiOn = false, health = [], screenWeeks = [], reviews = [], healthMissing = false, postFiles = [], notify = {};
 const NOTIFY_DEFAULTS = { shift:{on:true,lead:30,sound:true}, university:{on:true,lead:15,sound:true}, meeting:{on:true,lead:15,sound:true}, other:{on:true,lead:15,sound:true},
   prayer:{on:false,lead:5,sound:true}, bedtime:{on:false,lead:30,sound:true}, briefing_am:{on:true}, briefing_pm:{on:true}, review:{on:true}, alarms:{wake:false,shift:false,shift_lead:60,meeting:false,meeting_lead:30} };
@@ -986,6 +990,7 @@ const api = window.WW_TEST_API || {
       .on("postgres_changes",{event:"*",schema:"public",table:"post_files",filter:f},onChange)
       .on("postgres_changes",{event:"*",schema:"public",table:"team_jobs",filter:f},onChange)
       .on("postgres_changes",{event:"*",schema:"public",table:"team_people",filter:f},onChange)
+      .on("postgres_changes",{event:"*",schema:"public",table:"wa_items",filter:f},onChange)
       .subscribe();
   },
   saveCalendar(c){ const {id,...v}=c; return id ? sb.from("calendars").update(v).eq("id",id).select().single() : sb.from("calendars").insert(v).select().single(); },
@@ -1046,6 +1051,8 @@ const api = window.WW_TEST_API || {
   saveHealthWeek(row){ return sb.from("health_weeks").upsert({...row, updated_at:new Date().toISOString()},{onConflict:"user_id,week_start"}).select().single(); },
   reviewNow(){ return sb.functions.invoke(WORKER,{body:{action:"review_now"}}); },
   markRead(id){ return sb.from("reviews").update({read:true}).eq("id",id); },
+  loadWa(){ return sb.from("wa_items").select("*").eq("status","open").order("created_at",{ascending:false}).limit(60); },
+  setWa(id,status){ return sb.from("wa_items").update({status, done_at:status==="open"?null:new Date().toISOString(), updated_at:new Date().toISOString()}).eq("id",id); },
   setHealthToken(hash){ return sb.rpc("ww_set_health_token",{p_hash:hash}); },
   healthTokenInfo(){ return sb.rpc("ww_health_token_info"); },
   setNotify(p){ return sb.rpc("ww_set_notify",{p}); },
@@ -1080,9 +1087,10 @@ async function loadLife(){
     (data||[]).forEach(r=>{ try{ const j=JSON.parse(r.json); if(r.name==="money") L.money={items:j.items||[],paid:j.paid||{}}; else if(r.name==="finance") L.finance={...finDefaultsEmpty(), ...j}; else if(L[r.name]) L[r.name]=Array.isArray(j)?j:(j.items||[]); }catch{} });
     life=L; } catch { /* the life table isn't there yet */ }
 }
+async function loadWa(){ try { if(!api.loadWa) return; const {data,error}=await api.loadWa(); if(!error) waItems=data||[]; } catch {} }
 async function saveLife(name){ const {error}=await api.saveLife(name, name==="money"?life.money:life[name]); if(error) toast("Couldn't save: "+error.message); return !error; }
 async function reload(){
-  const [d] = await Promise.all([api.loadAll(), loadHealth(), loadLife(), loadTeam()]);
+  const [d] = await Promise.all([api.loadAll(), loadHealth(), loadLife(), loadTeam(), loadWa()]);
   if (d.error) { if (d.missing) return showSetup(); return toast("Couldn't load: "+(d.error.message||d.error)); }
   applyData(d); render();
 }
@@ -1358,6 +1366,7 @@ function renderToday(){
         : `<div><div class="lbl">Now</div><div class="big">Free time</div><div class="meta">${nextAll[0]?`${dur(nextAll[0].start-nm)} until ${esc(nextAll[0].ev.title)}`:"Nothing else planned"}</div></div>`}
     </div>
     ${lifeTodayHtml(t,list)}
+    ${waHtml()}
     <div class="sec"><h2>Coming up</h2></div>
     <div class="seg wide4" id="upSeg">${[["today","Today"],["week","This week"],["next","Next week"],["month","This month"]].map(([k,l])=>`<button data-r="${k}" class="${upRange===k?"on":""}">${l}</button>`).join("")}</div>
     <div class="card ${upRange==="today"?"nxlist":""}">${upHtml || `<div class="empty">Nothing planned${upRange==="today"?" for the rest of today":""}.</div>`}</div>
@@ -1383,7 +1392,7 @@ function renderToday(){
   if (life.finance?.holdings?.some(isLive)) finLoadPrices().then(ok=>{ if(ok && tab==="today") renderToday(); });
   $("upSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ upRange=b.dataset.r; store.set("upRange",upRange); renderToday(); });
   $("tWeek").onclick=()=>showTab("review");
-  wireLifeToday(); wireSuggest(); loadHeadlines();
+  wireLifeToday(); wireSuggest(); wireWa(); loadHeadlines();
   $("tPosts").onclick=()=>$("postsSec").scrollIntoView({behavior:"smooth",block:"start"});
   $("postSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ postRange=b.dataset.r; store.set("postRange",postRange); renderToday(); requestAnimationFrame(()=>$("postsSec")?.scrollIntoView({block:"start"})); });
 }
@@ -3620,6 +3629,39 @@ function suggestLists(t){
   const valid=(life.suggest||[]).filter(x=>!x.hide && (!x.date || x.date>=t)).sort((a,b)=>(a.date||"9").localeCompare(b.date||"9"));
   return {kept:valid.filter(x=>x.keep), unread:valid.filter(x=>!x.keep && !x.read)};
 }
+/* WhatsApp: what Claude's check-in found — reminders, missed calls, replies owed, your promises */
+const WA_ICON={reminder:"⏰",call:"📞",reply:"💬",promise:"🤝",info:"📌"};
+const WA_WORD={reminder:"reminder",call:"call back",reply:"reply",promise:"promise",info:"note"};
+function waWhen(x){
+  if (!x.due_at) return "";
+  const d=new Date(x.due_at), ds=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const hm=d.getHours()||d.getMinutes() ? d.toLocaleTimeString("en-GB",{hour:"numeric",minute:"2-digit",hour12:true}).replace(" ","").toLowerCase() : "";
+  return (relDay(ds)+(hm?" "+hm:"")).trim();
+}
+function waSorted(){
+  const now=Date.now(), rank=x=>{ const due=x.due_at?new Date(x.due_at).getTime():null;
+    if (due!=null && due<=now) return 0; if (x.priority==="urgent") return 1; if (x.kind==="call"||x.kind==="reply") return 2; if (due!=null) return 3; return 4; };
+  return [...waItems].sort((a,b)=>rank(a)-rank(b) || (a.due_at&&b.due_at ? new Date(a.due_at)-new Date(b.due_at) : 0) || new Date(b.created_at)-new Date(a.created_at));
+}
+function waHtml(){
+  const list=waSorted(), now=Date.now();
+  const WA_PL={reminder:"reminders",call:"call backs",reply:"replies",promise:"promises",info:"notes"};
+  const counts=Object.entries(list.reduce((m,x)=>(m[x.kind]=(m[x.kind]||0)+1,m),{})).map(([k,n])=>`${n} ${n>1?(WA_PL[k]||k):(WA_WORD[k]||k)}`).join(" · ");
+  const row=x=>{ const late=x.due_at && new Date(x.due_at).getTime()<=now, when=waWhen(x);
+    return `<div class="sg wa ${x.priority==="urgent"||late?"hot":""}"><span class="sgd wad">${WA_ICON[x.kind]||"📌"}</span>
+      <span class="sgt"><b>${esc(x.title)}</b><small>${esc([x.chat, when?(late?"due "+when:when):"", x.detail].filter(Boolean).join(" · "))}</small></span>
+      <span class="sga"><button class="btn soft sm" data-wadone="${x.id}" aria-label="Done">✓</button><button class="ib" data-wahide="${x.id}" aria-label="Dismiss">✕</button></span></div>`; };
+  return `<div class="sec" id="waSec"><h2>WhatsApp</h2><span class="small muted">${list.length?counts:"checked at 12:42 pm and 7:42 pm"}</span></div>
+    <div class="card">${list.length?list.map(row).join(""):`<div class="empty">All clear. Nothing waiting on you from WhatsApp.</div>`}</div>`;
+}
+function wireWa(){
+  const root=$("todayBody");
+  const act=async(id,status)=>{ const i=waItems.findIndex(x=>x.id===id); if(i<0) return; const [x]=waItems.splice(i,1); renderToday();
+    const {error}=await api.setWa(id,status); if(error){ waItems.push(x); renderToday(); return toast("Couldn't save: "+error.message); }
+    toast(status==="done"?"Done":"Dismissed"); };
+  root.querySelectorAll("[data-wadone]").forEach(b=>b.onclick=()=>act(b.dataset.wadone,"done"));
+  root.querySelectorAll("[data-wahide]").forEach(b=>b.onclick=()=>act(b.dataset.wahide,"dismissed"));
+}
 function suggestHtml(t){
   if (!(life.suggest||[]).length) return "";
   const {kept, unread}=suggestLists(t), shown=unread.slice(0,4), left=unread.length-shown.length;
@@ -3787,6 +3829,7 @@ function handleLink(url){
   const u=new URL(url, location.href);
   if (u.searchParams.get("planner")) { openPlanner(); return; }
   if (u.searchParams.get("review")) { showTab("review"); return; }
+  if (u.searchParams.get("wa")) { showTab("today"); setTimeout(()=>$("waSec")?.scrollIntoView({behavior:"smooth",block:"start"}),300); return; }
   if (u.searchParams.get("team")) { try { history.replaceState(null, "", location.pathname); } catch {} showTab("team"); return; }
   if (u.searchParams.get("voice")) {
     try { history.replaceState(null, "", location.pathname); } catch {}

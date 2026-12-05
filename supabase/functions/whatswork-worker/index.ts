@@ -304,12 +304,30 @@ async function headlines() {
   return { items: out };
 }
 
+/* WhatsApp check-in items (written by Claude's scheduled check): push each one once when it falls due. */
+async function waReminders() {
+  if (!(await exists("public.wa_items"))) return 0;
+  const rows = await sql`select id, user_id, kind, title, chat, due_at from public.wa_items
+    where status = 'open' and reminded_at is null and due_at is not null and due_at <= now() and due_at > now() - interval '12 hours'
+      and exists (select 1 from public.push_subscriptions s where s.user_id = wa_items.user_id)`;
+  let sent = 0;
+  for (const r of rows as any[]) {
+    try {
+      await sql`update public.wa_items set reminded_at = now() where id = ${r.id}`;
+      const icon = r.kind === "call" ? "\u{1F4DE}" : r.kind === "reply" ? "\u{1F4AC}" : r.kind === "promise" ? "\u{1F91D}" : "\u23F0";
+      sent += await pushTo([r.user_id], { title: `${icon} ${r.title}`, body: r.chat ? `From WhatsApp \u00b7 ${r.chat}` : "From WhatsApp", tag: `wa-${r.id}`, url: "./?wa=1" });
+    } catch (e) { console.error("wa", r.id, e); }
+  }
+  return sent;
+}
+
 async function cron() {
   const sent = await briefings();
   const reminded = await reminders();
   const reviews = await weeklyReviews();
   const money = await moneyReminders();
-  return { briefings: sent, reminders: reminded, reviews, money };
+  const wa = await waReminders();
+  return { briefings: sent, reminders: reminded, reviews, money, wa };
 }
 
 // ---------- AI (your saved provider and key) ----------

@@ -13,7 +13,7 @@ A personal life planner: separate calendars, a 24-hour day view, clashes, post b
 | The same two files bundled for the background worker | `core.mjs` (made by `build-worker-core.sh`) |
 | Designer portal (link with a key, no account) | `designer.html` |
 | Background worker: 9 am / 8 pm briefings, Sunday review, quick add with AI, sleep from the iPhone Shortcut | `supabase/functions/whatswork-worker/index.ts` |
-| Database setup, in order | `schema.sql`, `schema-v2.sql`, `schema-v3-planner.sql`, `schema-v4-calendars.sql`, `schema-v5-health-reviews.sql`, `schema-v6-designer-notify.sql` |
+| Database setup, in order | `schema.sql`, `schema-v2.sql`, `schema-v3-planner.sql`, `schema-v4-calendars.sql`, `schema-v5-health-reviews.sql`, `schema-v6-designer-notify.sql`, `schema-v7-team.sql`, `schema-v8-whatsapp.sql` |
 
 Data lives in the Supabase project "WhatsWork". Every table has row level security: each person only sees their own rows.
 
@@ -35,3 +35,7 @@ values ('<user id>', 'on_demand', 'claude', 'Week of 2 Nov', 'One-sentence summa
 ## Sleep from an iPhone Shortcut
 
 The app's Review tab makes a key and shows the steps. The Shortcut posts to the worker with header `x-health-token: <key>` and JSON `{"sleep_start": "<ISO 8601>", "sleep_end": "<ISO 8601>"}` (optional `asleep_minutes`, `screen_minutes`). Only a SHA-256 fingerprint of the key is stored.
+
+## WhatsApp check-in
+
+Claude's scheduled check-in reads WhatsApp Web (12:42 pm and 7:42 pm, or on "run whatsapp") and writes what needs action to `public.wa_items`: `kind` is `reminder`, `call`, `reply`, `promise` or `info`, with `title`, `chat`, optional `due_at`, `priority` (`urgent`/`normal`) and a `dedupe_key` so the same thing is never added twice. They show in the WhatsApp card on Today (✓ done, ✕ dismiss) and the worker pushes each one once when `due_at` arrives.
