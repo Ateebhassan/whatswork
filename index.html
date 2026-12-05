@@ -3127,8 +3127,8 @@ const personName = p => p ? (p.name || p.role_label || "Someone") : "Not given t
 function dueText(d){ if(!d) return ""; const t=todayStr(), n=W.dnum(d)-W.dnum(t);
   return n<0 ? `${-n} day${n<-1?"s":""} late` : n===0 ? "due today" : n===1 ? "due tomorrow" : n<7 ? `due ${fmtDay(d,{weekday:"short"})}` : `due ${fmtDay(d,{day:"numeric",month:"short"})}`; }
 function teamPosts(){
-  const t=todayStr(), to=W.addDays(t,60), list=occs(W.addDays(t,-8), W.addDays(to,1)), out=[];
-  for (let d=W.addDays(t,-7); d<=to; d=W.addDays(d,1)) groupPosts(postsFor(d,list)).filter(p=>p.source==="planner" && p.status.sent && !p.status.scheduled && (d>=W.addDays(t,-7) || !p.status.made)).forEach(p=>{ postIndex[p.id]=p; out.push({p, date:d, status:p.status.made?"done":p.status.sent?"doing":"todo"}); });
+  const t=todayStr(), to=W.addDays(t,60), list=occs(W.addDays(t,-1), W.addDays(to,1)), out=[];
+  for (let d=t; d<=to; d=W.addDays(d,1)) groupPosts(postsFor(d,list)).filter(p=>p.source==="planner" && p.status.sent && !p.status.scheduled && d>=t).forEach(p=>{ postIndex[p.id]=p; out.push({p, date:d, status:p.status.made?"done":p.status.sent?"doing":"todo"}); });
   return out;
 }
 function teamCounts(pid){ const js=teamJobs.filter(j=>j.person_id===pid); const t=todayStr();

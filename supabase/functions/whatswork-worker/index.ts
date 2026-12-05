@@ -827,7 +827,8 @@ async function team(body: any) {
     if (p.role === "designer") {
       /* only the posts Ateeb assigned (sent to the designer), until they're scheduled */
       const d = await designerList(uid, 60);
-      posts = (d.posts || []).filter((x: any) => x.status.sent && !x.status.scheduled && (x.date >= W.addDays(today, -7) || !x.status.made)).map((x: any) => ({
+      /* a post whose day has passed drops off his list on its own */
+      posts = (d.posts || []).filter((x: any) => x.status.sent && !x.status.scheduled && x.date >= today).map((x: any) => ({
         key: x.key, date: x.date, title: x.title, college: x.collegeName, size: x.size, birthday: x.birthday,
         status: x.status.made ? "done" : "todo", files: (x.files || []).map((f: any) => ({ id: f.id, name: f.name, mime: f.mime, url: f.url, by: f.by })) }));
     }
