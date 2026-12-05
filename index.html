@@ -736,6 +736,9 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
 .dwrap{position:relative;display:block}.dwrap .dfile{width:100%}
 .ddel{position:absolute;top:4px;right:4px;min-width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:800;padding:0 6px}
 .ddel.armed{background:var(--bad)}
+.pmcard{grid-template-columns:minmax(0,1fr)}
+.pmday{font-size:12px;font-weight:800;color:var(--muted);padding:10px 0 2px;border-top:1px solid var(--line);margin-top:4px}
+.pmday.today{color:var(--brand)}.pmday.late{color:var(--bad)}
 .sg.kept{background:color-mix(in srgb,var(--brand) 7%,transparent);border-radius:10px}
 .sgmore{display:block;width:100%;text-align:center;padding:10px 0 4px;color:var(--brand);font-weight:800}
 /* layered day grid */
@@ -1138,6 +1141,19 @@ function groupPosts(list){
   return out;
 }
 let postIndex = {};
+/* posts for the rest of this month, by day; earlier days only if still not scheduled */
+function monthPostsHtml(t, list0){
+  const end=t.slice(0,7)+"-"+String(dim(+t.slice(0,4), +t.slice(5,7))).padStart(2,"0"), start=t.slice(0,7)+"-01";
+  const list=occs(W.addDays(start,-1), W.addDays(end,1));
+  let total=0, done=0, html="";
+  for (let d=start; d<=end; d=W.addDays(d,1)) {
+    const ps=groupPosts(postsFor(d,list)); total+=ps.length; done+=ps.filter(p=>p.status.scheduled).length;
+    const show = d<t ? ps.filter(p=>!p.status.scheduled) : ps; if (!show.length) continue;
+    show.forEach(p=>postIndex[p.id]=p);
+    html+=`<div class="pmday ${d===t?"today":d<t?"late":""}"><span>${d===t?"Today":esc(fmtDay(d,{weekday:"short",day:"numeric",month:"short"}))}${d<t?" · late":""}</span></div>${show.map(postRowHtml).join("")}`;
+  }
+  return `<div class="card pmcard"><div class="small muted" style="margin-bottom:4px">${done} of ${total} scheduled this month</div>${html||`<div class="empty">No posts left this month.</div>`}</div>`;
+}
 function postRowHtml(p){
   const st=p.status;
   return `<div class="prow"><span class="sw" style="background:${postColor(p)};border-radius:50%"></span>
@@ -1285,6 +1301,7 @@ function donutCardHtml(t){
 
 /* ---------- TODAY ---------- */
 function greeting(){ const h=new Date().getHours(); return h<5?"Working late":h<12?"Good morning":h<17?"Good afternoon":"Good evening"; }
+let postRange = store.get("postRange","today");
 let upRange = "today";   /* opens on Today each time, since it replaces Next up */
 function rangeDays(r, t){
   if (r==="today") return [t,t];
@@ -1346,8 +1363,8 @@ function renderToday(){
     </div>
     <div class="sec"><h2>World in 5 lines</h2></div>
     <div class="card" id="hlCard">${headlinesHtml()}</div>
-    <div class="sec" id="postsSec"><h2>Posts today</h2></div>
-    <div class="card">${pToday.length?pToday.map(postRowHtml).join(""):`<div class="empty">No posts due today.</div>`}</div>
+    <div class="sec" id="postsSec"><h2>${postRange==="month"?"Posts this month":"Posts today"}</h2><div class="seg" id="postSeg"><button data-r="today" class="${postRange==="today"?"on":""}">Today</button><button data-r="month" class="${postRange==="month"?"on":""}">This month</button></div></div>
+    ${postRange==="month" ? monthPostsHtml(t, list) : `<div class="card pmcard">${pToday.length?pToday.map(postRowHtml).join(""):`<div class="empty">No posts due today.</div>`}</div>`}
     ${warnsHtml(alerts)}
     <div class="sec"><h2>Team</h2></div>
     ${teamSummaryHtml()}
@@ -1361,6 +1378,7 @@ function renderToday(){
   $("tWeek").onclick=()=>showTab("review");
   wireLifeToday(); wireSuggest(); loadHeadlines();
   $("tPosts").onclick=()=>$("postsSec").scrollIntoView({behavior:"smooth",block:"start"});
+  $("postSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ postRange=b.dataset.r; store.set("postRange",postRange); renderToday(); requestAnimationFrame(()=>$("postsSec")?.scrollIntoView({block:"start"})); });
 }
 
 /* ---------- CALENDAR ---------- */
