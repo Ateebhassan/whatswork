@@ -780,6 +780,8 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
 .sgd b{font-size:15px;font-weight:800;color:var(--brand)} .sgd small{font-size:9.5px;font-weight:800;color:var(--brand)}
 .sgt{display:grid;gap:1px;min-width:0}.sgt b{font-size:13.5px;line-height:1.25}.sgt a{color:inherit;text-decoration:none}.sgt small{font-size:11.5px;color:var(--muted)}
 .sga{display:flex;align-items:center;gap:2px}
+.wajob{display:grid;gap:6px;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--brand-soft);font-size:12.5px}
+.wajob .btn{justify-self:start}
 .wad{font-size:18px;padding:7px 0;background:var(--sunk)}
 .sg.wa.hot .wad{background:color-mix(in srgb,var(--warn) 25%,transparent)}
 .sg.wa.hot .sgt b{color:var(--warn-ink)}
@@ -1052,6 +1054,7 @@ const api = window.WW_TEST_API || {
   reviewNow(){ return sb.functions.invoke(WORKER,{body:{action:"review_now"}}); },
   markRead(id){ return sb.from("reviews").update({read:true}).eq("id",id); },
   loadWa(){ return sb.from("wa_items").select("*").eq("status","open").order("created_at",{ascending:false}).limit(60); },
+  waAssigned(id,jobId){ return sb.from("wa_items").update({status:"done", job_id:jobId, done_at:new Date().toISOString(), updated_at:new Date().toISOString()}).eq("id",id); },
   setWa(id,status){ return sb.from("wa_items").update({status, done_at:status==="open"?null:new Date().toISOString(), updated_at:new Date().toISOString()}).eq("id",id); },
   setHealthToken(hash){ return sb.rpc("ww_set_health_token",{p_hash:hash}); },
   healthTokenInfo(){ return sb.rpc("ww_health_token_info"); },
@@ -3218,8 +3221,8 @@ async function renderTeam(){
   body.querySelectorAll("[data-post]").forEach(b=>b.onclick=()=>openPost(postIndex[b.dataset.post]));
   body.querySelectorAll("[data-sdone]").forEach(b=>b.onclick=()=>{ teamShowDone[b.dataset.sdone]=!teamShowDone[b.dataset.sdone]; renderTeam(); });
 }
-function openJob(j, personId){
-  const isNew=!j; const v=j?{...j}:{title:"", person_id:personId||teamPeople[0]?.id||null, client:null, due:null, priority:"normal", status:"todo", brief:"", refs:""};
+function openJob(j, personId, pre){
+  const isNew=!j; const v=j?{...j}:{title:"", person_id:personId||teamPeople[0]?.id||null, client:null, due:null, priority:"normal", status:"todo", brief:"", refs:"", ...(pre||{})};
   sheet(`<h2>${isNew?"New job":"Job"}</h2>
     <input id="jTitle" class="field" placeholder="What to make, e.g. CEO reel 3: 30 lakh story" maxlength="140" value="${esc(v.title)}">
     <div class="fl"><span class="label">Who</span><div class="vchoose" id="jWho">${teamPeople.map(p=>`<button type="button" class="chipb ${v.person_id===p.id?"on":""}" data-v="${esc(p.id)}">${esc(personName(p))}</button>`).join("")}</div></div>
@@ -3240,7 +3243,8 @@ function openJob(j, personId){
       priority:$("jPri").querySelector(".on")?.dataset.v||"normal", brief:$("jBrief").value.trim()||null, refs:$("jRefs").value.trim()||null, status:st,
       done_at: st==="done" ? (v.done_at||new Date().toISOString()) : null};
     const r=await api.saveJob(isNew?row:{id:j.id,...row}); if(r.error) return toast(r.error.message);
-    closeSheet(); toast(isNew?"Job added":"Saved"); await loadTeam(); renderTeam(); if(tab==="today") renderToday();
+    if (isNew && pre?.waId) { await api.waAssigned(pre.waId, r.data.id); waItems=waItems.filter(x=>x.id!==pre.waId); }
+    closeSheet(); toast(isNew?(pre?.waId?"Sent to "+personName(teamPeople.find(p=>p.id===row.person_id)):"Job added"):"Saved"); await loadTeam(); renderTeam(); if(tab==="today") renderToday();
   };
   if ($("jDel")) $("jDel").onclick=async()=>{ const b=$("jDel"); if(!b.dataset.armed){ b.dataset.armed=1; b.textContent="Tap again to delete"; return; }
     const r=await api.deleteJob(j.id); if(r.error) return toast(r.error.message); closeSheet(); toast("Deleted"); await loadTeam(); renderTeam(); };
@@ -3649,13 +3653,22 @@ function waHtml(){
   const counts=Object.entries(list.reduce((m,x)=>(m[x.kind]=(m[x.kind]||0)+1,m),{})).map(([k,n])=>`${n} ${n>1?(WA_PL[k]||k):(WA_WORD[k]||k)}`).join(" · ");
   const row=x=>{ const late=x.due_at && new Date(x.due_at).getTime()<=now, when=waWhen(x);
     return `<div class="sg wa ${x.priority==="urgent"||late?"hot":""}"><span class="sgd wad">${WA_ICON[x.kind]||"📌"}</span>
-      <span class="sgt"><b>${esc(x.title)}</b><small>${esc([x.chat, when?(late?"due "+when:when):"", x.detail].filter(Boolean).join(" · "))}</small></span>
+      <span class="sgt"><b>${esc(x.title)}</b><small>${esc([x.chat, when?(late?"due "+when:when):"", x.detail].filter(Boolean).join(" · "))}</small>
+        ${x.job_role?`<span class="wajob"><span>${x.job_role==="designer"?"🎨":"🎬"} ${esc(x.job_brief||x.job_title||x.title)}</span><button class="btn sm" data-wajob="${x.id}">Give to ${esc(waWho(x)?.name?.split(" ").pop()||(x.job_role==="designer"?"designer":"editor"))}</button></span>`:""}</span>
       <span class="sga"><button class="btn soft sm" data-wadone="${x.id}" aria-label="Done">✓</button><button class="ib" data-wahide="${x.id}" aria-label="Dismiss">✕</button></span></div>`; };
   return `<div class="sec" id="waSec"><h2>WhatsApp</h2><span class="small muted">${list.length?counts:"checked at 12:42 pm and 7:42 pm"}</span></div>
     <div class="card">${list.length?list.map(row).join(""):`<div class="empty">All clear. Nothing waiting on you from WhatsApp.</div>`}</div>`;
 }
+function waWho(x){
+  const pool=teamPeople.filter(p=>p.role===x.job_role); if(!pool.length) return null;
+  const lbl=(CLIENTS.find(c=>c[0]===x.job_client)||[])[1];
+  return (lbl && pool.find(p=>(p.role_label||"").toLowerCase().includes(lbl.toLowerCase().split(" ")[0]))) || pool.find(p=>!/chamber/i.test(p.role_label||"")) || pool[0];
+}
 function wireWa(){
   const root=$("todayBody");
+  root.querySelectorAll("[data-wajob]").forEach(b=>b.onclick=()=>{ const x=waItems.find(y=>y.id===b.dataset.wajob); if(!x) return;
+    openJob(null, waWho(x)?.id||null, {waId:x.id, title:(x.job_title||x.title).slice(0,140), brief:[x.job_brief, x.detail, x.chat?"From WhatsApp: "+x.chat:""].filter(Boolean).join("\n"),
+      client:x.job_client||null, due:x.job_due||(x.due_at?x.due_at.slice(0,10):null), priority:x.priority==="urgent"?"urgent":"normal"}); });
   const act=async(id,status)=>{ const i=waItems.findIndex(x=>x.id===id); if(i<0) return; const [x]=waItems.splice(i,1); renderToday();
     const {error}=await api.setWa(id,status); if(error){ waItems.push(x); renderToday(); return toast("Couldn't save: "+error.message); }
     toast(status==="done"?"Done":"Dismissed"); };
@@ -3852,7 +3865,7 @@ function handleLink(url){
     me=user; $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
     let d; try { d=await api.loadAll(); } catch(e){ d={error:e}; }
     if (d.error) { if (d.missing) return showSetup(); toast("Couldn't load: "+(d.error.message||d.error)); me=null; return; }
-    await loadHealth(); await loadLife(); await loadTeam();
+    await loadHealth(); await loadLife(); await loadTeam(); await loadWa();
     applyData(d); started=true; api.subscribe(reloadSoon);
     window.aiReady = api.getAi().then(r=>{ const a=r?.data?.[0]; if(a) ai={...ai,...a}; aiOn=!!(a && a.enabled && a.has_key); }).catch(()=>{});
     showTab(tab);
