@@ -128,8 +128,8 @@ function all(){
       brief:`Social media post for ${cl==="ailc"?"Allama Iqbal Law College (AILC)":"Superior College Sargodha"}${p.birthday?" (birthday)":""}. Upload the finished design here.`};
   });
   const o={doing:0,todo:0,done:1};
-  /* only urgent work, earliest event date first; finished work drops to the bottom */
-  return jobs.concat(posts).filter(x=>x.urgent).sort((a,b)=>o[a.status]-o[b.status] || (a.due||"9999").localeCompare(b.due||"9999"));
+  /* all the work, earliest event date first; finished work drops to the bottom */
+  return jobs.concat(posts).sort((a,b)=>o[a.status]-o[b.status] || (a.due||"9999").localeCompare(b.due||"9999"));
 }
 function tagsHtml(x){
   const c=x.client&&CLIENTS[x.client], late=x.status!=="done" && x.due && x.due<data.today;
@@ -153,11 +153,11 @@ function render(){
   const list=all(), active=list.filter(x=>x.status!=="done"), done=list.filter(x=>x.status==="done");
   const name=data.name||"";
   $("hi").textContent = (new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening")+(name?", "+name:"");
-  $("title").textContent = "Urgent work";
-  document.title = (name?name+": ":"")+"Urgent work";
+  $("title").textContent = "Your work";
+  document.title = (name?name+": ":"")+"My work";
   const late=active.filter(x=>x.due && x.due<data.today).length;
   $("count").innerHTML = active.length ? `<b>${active.length}</b> to finish${late?` · <b style="color:var(--bad)">${late} late</b>`:""}` : "";
-  if (!list.length) { $("main").innerHTML=`<div class="big-empty"><div>🎉</div>Nothing urgent right now.<br>New work will show up here.</div>`; return; }
+  if (!list.length) { $("main").innerHTML=`<div class="big-empty"><div>🎉</div>Nothing to do right now.<br>New work will show up here.</div>`; return; }
   if (!inited && active[0]) { open[active[0].id]=true; inited=true; }
   $("main").innerHTML = `
     ${active.length?`<div class="card">${active.map(x=>itemHtml(x)).join("")}</div>`:`<div class="big-empty"><div>🎉</div>All done. Nice work.</div>`}
@@ -175,7 +175,7 @@ function dateBlock(d, late){
 function itemHtml(x){
   const c=x.client&&CLIENTS[x.client], late=x.status!=="done" && x.due && x.due<data.today;
   return `<div class="item ${x.status}"><button class="row" data-open="${esc(x.id)}">${dateBlock(x.due, late)}<i class="bar" style="background:${c?c[1]:"var(--faint)"}"></i>
-    <span class="t"><b>${esc(x.title)}</b><span style="${late?"color:var(--bad);font-weight:800":""}">${esc([c?c[0]:x.tag, dueWords(x.due)].filter(Boolean).join(" · "))}</span></span>
+    <span class="t"><b>${esc(x.title)}</b><span style="${late?"color:var(--bad);font-weight:800":""}">${esc([c?c[0]:x.tag, dueWords(x.due), x.urgent&&x.status!=="done"?"Urgent":""].filter(Boolean).join(" · "))}</span></span>
     <span class="pill ${x.status}">${ST[x.status]}</span></button>
     ${open[x.id]?`<div class="more">${detailHtml(x)}${buttons(x)}</div>`:""}</div>`;
 }
