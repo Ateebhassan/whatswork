@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-06a">
+<meta name="ww-build" content="2026-12-06b">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -3436,8 +3436,16 @@ function openCalPdf(){
           const y=+ym.slice(0,4), m=+ym.slice(5,7), opts={filter:o.college, cats:{}, blank:!!o.blank};
           const who=o.college==="both"?"Master":o.college==="law"?"Allama Iqbal Law College":"Superior College";
           const kind=o.span==="six"?"six":"month";
-          if (o.format==="docx") { blob=new Blob([buildDocx(plannerState, kind, y, m, opts)], {type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}); }
-          else blob=(kind==="month"?pdfMonth(J, plannerState, y, m, opts):pdfSix(J, plannerState, y, m, opts)).output("blob");
+          /* the sheet also shows what you added straight to a college's calendar (e.g. TEDx), not just the planner list */
+          const from=ym+"-01", to=W.addDays(ymAdd(ym, kind==="six"?6:1)+"-01",-1);
+          const extra=occs(W.addDays(from,-1), W.addDays(to,1)).filter(o2=>o2.cal.kind==="planner" && o2.cal.planner_college && o2.date>=from && o2.date<=to && !["prayer","sleep","shift"].includes(o2.kind) && !ROUTINE(o2))
+            .map(o2=>({id:"cal-"+o2.ev.id+"-"+o2.date, title:o2.ev.title+(o2.allDay?"":` (${tFull(o2.start).replace(":00","")})`), cat:"college", college:o2.cal.planner_college, size:"major", repeat:false, date:o2.date, m:+o2.date.slice(5,7), d:+o2.date.slice(8,10)}));
+          const sheetState={...plannerState, custom:[...(plannerState.custom||[]), ...extra]};
+          clearCache();
+          try {
+            if (o.format==="docx") { blob=new Blob([buildDocx(sheetState, kind, y, m, opts)], {type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}); }
+            else blob=(kind==="month"?pdfMonth(J, sheetState, y, m, opts):pdfSix(J, sheetState, y, m, opts)).output("blob");
+          } finally { clearCache(); }
           name=`Planner ${kind==="month"?label:sixRangeLabel(y,m)} - ${who}.${o.format==="docx"?"docx":"pdf"}`;
         }
         if (await saveBlob(blob, name)) closeSheet();
