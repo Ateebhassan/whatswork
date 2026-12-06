@@ -1038,7 +1038,10 @@ async function signedInUser(req: Request): Promise<string | null> {
   const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey } });
   if (!r.ok) return null;
   const u = await r.json();
-  return u?.id ?? null;
+  if (!u?.id) return null;
+  // the app is owner-only: any other account is treated as signed out
+  const [o] = await sql`select 1 from private.app_owner where user_id = ${u.id}`;
+  return o ? u.id : null;
 }
 
 Deno.serve(async (req) => {

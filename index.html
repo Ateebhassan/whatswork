@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-06b">
+<meta name="ww-build" content="2026-12-07a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -849,11 +849,11 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
   <div class="auth-card">
     <div class="wordmark"><span class="dot"></span>WhatsWork</div>
     <div class="muted" style="margin-top:-6px">Your calendars, your hours and your posts in one place.</div>
-    <div class="auth-tabs"><button id="tabIn" class="on" type="button">Sign in</button><button id="tabUp" type="button">Create account</button></div>
+    <div class="auth-tabs hidden"><button id="tabIn" class="on" type="button">Sign in</button><button id="tabUp" type="button">Create account</button></div>
     <form id="authForm" style="display:grid;gap:10px">
       <input id="aname" class="field hidden" placeholder="Your name" autocomplete="name">
       <input id="aemail" class="field" type="email" placeholder="Email" autocomplete="email" required>
-      <input id="apass" class="field" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" required minlength="6">
+      <input id="apass" class="field" type="password" placeholder="Password" autocomplete="current-password" required minlength="6">
       <button class="btn" id="abtn" type="submit">Sign in</button>
     </form>
   </div>
@@ -1128,7 +1128,7 @@ $("tabIn").onclick=()=>setMode(false); $("tabUp").onclick=()=>setMode(true);
 $("authForm").onsubmit=async e=>{
   e.preventDefault(); $("abtn").disabled=true;
   const email=$("aemail").value.trim(), pw=$("apass").value;
-  const r = signup ? await api.signUp(email,pw,$("aname").value.trim()||email.split("@")[0]) : await api.signIn(email,pw);
+  const r = await api.signIn(email,pw); // private app: no sign-ups
   $("abtn").disabled=false;
   if (r.error) toast(r.error.message);
 };
