@@ -304,6 +304,147 @@ async function headlines() {
   return { items: out };
 }
 
+// ---------- CAPTIONS: a ready-to-paste Facebook/Instagram caption for each college post, from the uploaded design ----------
+const CAPTION_SYSTEM = `You write Facebook and Instagram captions for two colleges in Sargodha, Pakistan, for their social media manager, Ateeb. You are given the finished post design (image) and/or its title. Read every word on the design carefully and turn it into a polished caption in the house style below. Your captions must be ready to paste with no edits.
+
+Answer ONLY with JSON: {"caption": string, "flag": string or null}
+
+GENERAL RULES (both colleges)
+- Line 1 is the header: wrap it in double asterisks like **HEADER TEXT** (the app turns it into Facebook bold). Write it in CAPITALS, short and punchy, often "TOPIC | NAME" or "TOPIC | THE ALLAMA IQBAL LAW COLLEGE". You may also bold a short tagline or a section heading the same way. Never bold whole paragraphs.
+- Then 1 to 3 short paragraphs: proud, respectful, warm and formal. Simple clear English, no flowery or dramatic wording, no clichés, no exclamation-mark spam.
+- Use exactly the names, titles, dates, marks and details on the design. Never invent facts (no made-up dates, achievements, quotes or numbers). If the design is a birthday, greeting, Jummah, national day, world day, admission, result, event, hiring, spotlight or achievement post, write for that occasion.
+- Religious and national posts (Jummah, Eid, Iqbal Day, Quaid Day, 14 August etc.) may add one short line in Urdu script that matches the message. Don't quote Quran or Hadith text unless it is printed on the design, and never attribute a quote you are not sure of.
+- NO emojis at all. No placeholders or brackets like [Name]. No markdown other than the ** header. Plain text with blank lines between blocks.
+- End with 5 to 9 relevant hashtags on the last line.
+- flag: a short "Quick flag" note for Ateeb ONLY if something is unclear: garbled or doubtful names, spelling that differs from the usual, a missing date, text you couldn't read. Otherwise null. Never put the flag inside the caption.
+
+ALLAMA IQBAL LAW COLLEGE (AILC / ALC / "Law College", maroon brand)
+- Always write the name as "The Allama Iqbal Law College" (Azadi Chowk, Sargodha). CEO: Adv. Umar Aziz Warraich (always "Adv.", never "Mr."). Principal: Dr. Sophia Shazz. Motto: Higher Values Through Law.
+- Before the contact block, ALWAYS add one thank-you line to the CEO worded to fit the post, starting "Thank you, CEO ALC, Adv. Umar Aziz Warraich, ..." (e.g. "...for your vision and leadership, which continue to build a college where students grow in knowledge, skills and character.").
+- Then exactly:
+Contact: 048-3723300 | 0304-0004375
+5-Azadi Chowk, Near District Courts, Sargodha
+- Hashtags usually include #AllamaIqbalLawCollege #ALCS #Sargodha plus topic tags.
+
+SUPERIOR COLLEGE SARGODHA (Superior Group of Colleges, teal/blue brand)
+- Write the name as "Superior College Sargodha". ALWAYS mention the Principal and Regional Director, Prof. Shahzada Suneel Azeem, once, worded to fit the post (e.g. "On this day, our Principal and Regional Director, Prof. Shahzada Suneel Azeem, and the entire Superior College Sargodha family ...", or wishes "on behalf of" him for birthdays and achievements).
+- Then exactly:
+Follow: @superiorsargodhaofficial
+Main Campus, 91-92 A Satellite Town, Sargodha
+- For admissions posts also add the phones on their own lines: 0332-5623000 and 048-3223670-71.
+- Hashtags usually include #SuperiorCollegeSargodha #Sargodha plus topic tags.
+
+EXAMPLE (AILC):
+**CONSULTANCY VISIT | PROF. DR. M. AKRAM CHAUDHARY**
+
+It was an honour for The Allama Iqbal Law College, Azadi Chowk, Sargodha, to host Prof. Dr. M. Akram Chaudhary for a consultancy visit. Dr. Chaudhary is the Ex Vice Chancellor of the University of Sargodha and a Lifetime Professor Emeritus at the University of the Punjab, Lahore.
+
+During the visit, Dr. Chaudhary appreciated our CEO, Adv. Umar Aziz Warraich, on his framework of work in academia and his vision for the college.
+
+Thank you, CEO ALC, Adv. Umar Aziz Warraich, for your vision and leadership, which continue to build a college where students grow in knowledge, skills and character.
+
+Contact: 048-3723300 | 0304-0004375
+5-Azadi Chowk, Near District Courts, Sargodha
+
+#ConsultancyVisit #AkramChaudhary #HigherEducation #AllamaIqbalLawCollege #ALCS #Sargodha
+
+EXAMPLE (Superior):
+**UMRAH MUBARAK | PROF. SHAHZADA SUNEEL AZEEM**
+
+Our respected Principal and Regional Director, Prof. Shahzada Suneel Azeem, has safely returned after performing Umrah.
+
+On behalf of the entire Superior family, we welcome him back and offer our warmest congratulations. May Allah accept his Umrah and prayers. Ameen.
+
+عمرہ مبارک۔ اللہ تعالیٰ آپ کا عمرہ اور دعائیں قبول فرمائے۔ آمین
+
+Follow: @superiorsargodhaofficial
+Main Campus, 91-92 A Satellite Town, Sargodha
+
+#UmrahMubarak #ShahzadaSuneelAzeem #SuperiorCollegeSargodha #Sargodha`;
+
+/* Facebook has no bold, so **text** becomes Unicode sans-serif bold letters, the way Ateeb's captions look */
+function fbBold(s: string) {
+  const map = (ch: string) => {
+    const c = ch.codePointAt(0)!;
+    if (c >= 65 && c <= 90) return String.fromCodePoint(0x1d5d4 + c - 65);
+    if (c >= 97 && c <= 122) return String.fromCodePoint(0x1d5ee + c - 97);
+    if (c >= 48 && c <= 57) return String.fromCodePoint(0x1d7ec + c - 48);
+    return ch;
+  };
+  return s.replace(/\*\*([^*\n]+)\*\*/g, (_m, t) => Array.from(t as string).map(map).join(""));
+}
+function cleanCaption(s: string) {
+  return fbBold(String(s || ""))
+    .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}]/gu, "")
+    .replace(/\*\*/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function b64(bytes: Uint8Array) {
+  let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function collegeOf(key: string, hint?: string) {
+  if (/~law@/.test(key) || /law|ailc|alc/i.test(hint || "")) return "The Allama Iqbal Law College";
+  if (/~superior@/.test(key) || /superior/i.test(hint || "")) return "Superior College Sargodha";
+  return "";
+}
+const bg = (p: Promise<unknown>) => { const er = (globalThis as any).EdgeRuntime; if (er?.waitUntil) er.waitUntil(p); else p.catch(() => {}); };
+
+async function captionPost(uid: string, key: string, date: string, opts: { note?: string; college?: string; title?: string } = {}) {
+  await sql`insert into public.post_captions (user_id, item_key, post_date, status, updated_at) values (${uid}, ${key}, ${date}, 'working', now())
+    on conflict (user_id, item_key) do update set status = 'working', error = null, updated_at = now()`;
+  try {
+    const st = await aiSettings(uid);
+    const files = await sql`select path, mime, size, title from public.post_files where user_id = ${uid} and item_key = ${key} order by created_at desc limit 4`;
+    const title = opts.title || (files as any[])[0]?.title || key.replace(/@.*$/, "").replace(/~.*$/, "");
+    const [prev] = await sql`select caption from public.post_captions where user_id = ${uid} and item_key = ${key}`;
+    const college = collegeOf(key, opts.college || title);
+    const imgs: { mime: string; data: string }[] = [];
+    for (const f of files as any[]) {
+      if (imgs.length >= 2 || !/^image\//.test(f.mime || "") || (Number(f.size) || 0) > 8 * 1024 * 1024) continue;
+      const r = await fetch(`${SUPABASE_URL}/storage/v1/object/authenticated/designs/${String(f.path).split("/").map(encodeURIComponent).join("/")}`, { headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY } });
+      if (r.ok) imgs.push({ mime: f.mime, data: b64(new Uint8Array(await r.arrayBuffer())) });
+    }
+    const hasVideo = (files as any[]).some((f) => /^video\//.test(f.mime || ""));
+    const user = `College: ${college || "work it out from the logo and text on the design"}.
+Post title in the planner: ${title}. Post date: ${date}.
+${imgs.length ? "The design is attached: read all its text." : hasVideo ? "This post is a video (not attached); write the caption from the title." : "No design uploaded yet; write the caption from the title only and flag that it should be checked against the design."}
+${opts.note && prev?.caption ? `Ateeb's previous caption was:\n${prev.caption}\n\nRewrite it following his note: ${String(opts.note).slice(0, 400)}` : opts.note ? `Ateeb's note: ${String(opts.note).slice(0, 400)}` : ""}`;
+    let text = "";
+    if (st.provider === "gemini") {
+      const parts: any[] = [{ text: user }, ...imgs.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } }))];
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(st.model)}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": st.api_key },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: CAPTION_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.4 } }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j?.error?.message ?? `Gemini error ${r.status}`);
+      text = (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("");
+    } else text = await callAI(st.provider, st.model, st.api_key, CAPTION_SYSTEM, user, 1500);
+    const out = firstJson(text);
+    const caption = cleanCaption(out.caption).slice(0, 6000);
+    if (!caption) throw new Error("The AI gave an empty caption");
+    const flag = out.flag ? String(out.flag).replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, "").slice(0, 1000) : null;
+    await sql`update public.post_captions set caption = ${caption}, flag = ${flag}, status = 'ready', error = null, updated_at = now() where user_id = ${uid} and item_key = ${key}`;
+    return { caption, flag };
+  } catch (e: any) {
+    const msg = String(e?.message ?? e).slice(0, 500);
+    await sql`update public.post_captions set status = 'error', error = ${msg}, updated_at = now() where user_id = ${uid} and item_key = ${key}`;
+    return { error: msg };
+  }
+}
+/* designs uploaded from the app itself (or missed) get a caption on the next 5-minute run */
+async function captionBacklog() {
+  if (!(await exists("public.post_captions"))) return 0;
+  const rows = await sql`select distinct on (f.user_id, f.item_key) f.user_id, f.item_key, f.post_date from public.post_files f
+    where f.created_at > now() - interval '3 days' and f.mime like 'image/%'
+      and not exists (select 1 from public.post_captions c where c.user_id = f.user_id and c.item_key = f.item_key)
+    order by f.user_id, f.item_key, f.created_at desc limit 3`;
+  let n = 0;
+  for (const r of rows as any[]) { const o = await captionPost(r.user_id, r.item_key, String(r.post_date instanceof Date ? r.post_date.toISOString().slice(0, 10) : r.post_date).slice(0, 10)); if (!("error" in o)) n++; }
+  await sql`update public.post_captions set status = 'error', error = 'Took too long' where status = 'working' and updated_at < now() - interval '10 minutes'`;
+  return n;
+}
+
 /* WhatsApp check-in items (written by Claude's scheduled check): push each one once when it falls due. */
 async function waReminders() {
   if (!(await exists("public.wa_items"))) return 0;
@@ -327,7 +468,8 @@ async function cron() {
   const reviews = await weeklyReviews();
   const money = await moneyReminders();
   const wa = await waReminders();
-  return { briefings: sent, reminders: reminded, reviews, money, wa };
+  let captions = 0; try { captions = await captionBacklog(); } catch (e) { console.error("captions", e); }
+  return { briefings: sent, reminders: reminded, reviews, money, wa, captions };
 }
 
 // ---------- AI (your saved provider and key) ----------
@@ -791,6 +933,7 @@ async function postFileAction(uid: string, body: any, who: string, action: strin
       values (${uid}, ${key}, ${date}, ${String(body.title || "").slice(0, 200)}, ${path}, ${String(body.name || "file").slice(0, 200)}, ${String(body.mime || "").slice(0, 100)}, ${Number(body.size) || 0}, 'designer', ${body.note ? String(body.note).slice(0, 1000) : null})
       on conflict (path) do nothing`;
     await setTrack(uid, key, date, { q: true, m: true });
+    if (/^image\//.test(String(body.mime || ""))) bg(captionPost(uid, key, date, { title: String(body.title || "") }));
     await pushTo([uid], { title: `🎨 ${who ? who + " made" : "New design"}: ${String(body.title || "a post").slice(0, 70)}`, body: `It's ready. Schedule the post for ${date}.`, tag: "design-" + key, url: `./?d=${date}` });
     return { ok: true };
   }
@@ -818,6 +961,7 @@ async function designer(body: any) {
       values (${uid}, ${key}, ${date}, ${String(body.title || "").slice(0, 200)}, ${path}, ${String(body.name || "file").slice(0, 200)}, ${String(body.mime || "").slice(0, 100)}, ${Number(body.size) || 0}, 'designer', ${body.note ? String(body.note).slice(0, 1000) : null})
       on conflict (path) do nothing`;
     await setTrack(uid, key, date, { q: true, m: true });
+    if (/^image\//.test(String(body.mime || ""))) bg(captionPost(uid, key, date, { title: String(body.title || "") }));
     await pushTo([uid], { title: "🎨 New design uploaded", body: `${String(body.title || "A post").slice(0, 80)} · for ${date}`, tag: "design-" + key, url: `./?d=${date}` });
     return { ok: true };
   }
@@ -968,6 +1112,11 @@ Deno.serve(async (req) => {
       catch (e: any) { return json({ error: String(e?.message ?? e) }); }
     }
     if (body.action === "review_now") return json(await writeReview(uid, "on_demand"));
+    if (body.action === "caption") {
+      const key = String(body.item_key || ""), date = String(body.date || "");
+      if (!/^.{1,200}$/.test(key) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Bad post" });
+      return json(await captionPost(uid, key, date, { note: body.note ? String(body.note) : undefined, college: body.college ? String(body.college) : undefined, title: body.title ? String(body.title).slice(0, 200) : undefined }));
+    }
     if (body.action === "briefing_now") {
       // the app's "show me tomorrow's briefing" button
       const W = WWCore as any;

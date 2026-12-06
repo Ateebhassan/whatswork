@@ -13,7 +13,7 @@ A personal life planner: separate calendars, a 24-hour day view, clashes, post b
 | The same two files bundled for the background worker | `core.mjs` (made by `build-worker-core.sh`) |
 | Designer portal (link with a key, no account) | `designer.html` |
 | Background worker: 9 am / 8 pm briefings, Sunday review, quick add with AI, sleep from the iPhone Shortcut | `supabase/functions/whatswork-worker/index.ts` |
-| Database setup, in order | `schema.sql`, `schema-v2.sql`, `schema-v3-planner.sql`, `schema-v4-calendars.sql`, `schema-v5-health-reviews.sql`, `schema-v6-designer-notify.sql`, `schema-v7-team.sql`, `schema-v8-whatsapp.sql`, `schema-v9-whatsapp-jobs.sql` |
+| Database setup, in order | `schema.sql`, `schema-v2.sql`, `schema-v3-planner.sql`, `schema-v4-calendars.sql`, `schema-v5-health-reviews.sql`, `schema-v6-designer-notify.sql`, `schema-v7-team.sql`, `schema-v8-whatsapp.sql`, `schema-v9-whatsapp-jobs.sql`, `schema-v10-captions.sql` |
 
 Data lives in the Supabase project "WhatsWork". Every table has row level security: each person only sees their own rows.
 
@@ -40,3 +40,7 @@ The app's Review tab makes a key and shows the steps. The Shortcut posts to the 
 
 Claude's scheduled check-in reads WhatsApp Web (12:42 pm and 7:42 pm, or on "run whatsapp") and writes what needs action to `public.wa_items`: `kind` is `reminder`, `call`, `reply`, `promise` or `info`, with `title`, `chat`, optional `due_at`, `priority` (`urgent`/`normal`) and a `dedupe_key` so the same thing is never added twice. They show in the WhatsApp card on Today (✓ done, ✕ dismiss) and the worker pushes each one once when `due_at` arrives.
 Work items can also carry `job_role` (`designer`/`editor`), `job_title`, `job_brief`, `job_client` and `job_due`: the card then shows the brief with a "Give to <name>" button that opens a prefilled Team job, and assigning it closes the WhatsApp item.
+
+## Captions
+
+When a design is uploaded (designer link, Team link, or the app; the 5-minute run picks up any missed), the worker sends it to the saved AI (Gemini reads the image) with the house style for each college and saves a ready-to-paste caption in `public.post_captions`. `**header**` comes back as Unicode bold so it shows bold on Facebook; emojis are stripped. Posts show the first line with Copy caption; the post sheet has the full text (editable), Redo and Rewrite with a note.

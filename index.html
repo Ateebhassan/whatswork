@@ -96,6 +96,14 @@ select.field{appearance:none;-webkit-appearance:none}
 
 /* rows: posts and events */
 .prow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.capline{display:flex;gap:8px;align-items:center;margin:-2px 0 8px 20px;padding:7px 8px 7px 10px;border-radius:10px;background:var(--sunk);font-size:12.5px}
+.capline>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.capline.busy>span{font-style:italic}
+.capflag{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--warn-ink)}
+.captext{font-size:13.5px;line-height:1.45;white-space:pre-wrap}
+.capnote{font-size:12.5px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn-ink)}
+.capbusy{font-size:13px;color:var(--muted);padding:10px;border-radius:10px;background:var(--sunk)}
+.caprow{display:flex;gap:6px;align-items:center}.caprow .field{flex:1}
 .prow:first-of-type{border-top:0}
 .prow .t{flex:1;min-width:0}
 .prow .t b{display:block;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -951,7 +959,7 @@ function relDay(s){ const t=todayStr(); if(s===t) return "Today"; if(s===W.addDa
 
 /* ---------- data ---------- */
 let sb = null, me = null, myName = "", cals = [], events = [], postRows = [], plannerTracks = {}, plannerState = null;
-let waItems = [];
+let waItems = [], captions = {};
 let aiOn = false, health = [], screenWeeks = [], reviews = [], healthMissing = false, postFiles = [], notify = {};
 const NOTIFY_DEFAULTS = { shift:{on:true,lead:30,sound:true}, university:{on:true,lead:15,sound:true}, meeting:{on:true,lead:15,sound:true}, other:{on:true,lead:15,sound:true},
   prayer:{on:false,lead:5,sound:true}, bedtime:{on:false,lead:30,sound:true}, briefing_am:{on:true}, briefing_pm:{on:true}, review:{on:true}, alarms:{wake:false,shift:false,shift_lead:60,meeting:false,meeting_lead:30} };
@@ -981,6 +989,7 @@ const api = window.WW_TEST_API || {
   },
   subscribe(onChange){
     const f = "user_id=eq."+me.id;
+    const onCaption = pl => { const r=pl.new; if(r&&r.item_key){ captions[r.item_key]=r; capRefresh(r.item_key); } else onChange(); };
     sb.channel("ww-"+me.id)
       .on("postgres_changes",{event:"*",schema:"public",table:"calendars",filter:f},onChange)
       .on("postgres_changes",{event:"*",schema:"public",table:"events",filter:f},onChange)
@@ -993,6 +1002,7 @@ const api = window.WW_TEST_API || {
       .on("postgres_changes",{event:"*",schema:"public",table:"team_jobs",filter:f},onChange)
       .on("postgres_changes",{event:"*",schema:"public",table:"team_people",filter:f},onChange)
       .on("postgres_changes",{event:"*",schema:"public",table:"wa_items",filter:f},onChange)
+      .on("postgres_changes",{event:"*",schema:"public",table:"post_captions",filter:f},onCaption)
       .subscribe();
   },
   saveCalendar(c){ const {id,...v}=c; return id ? sb.from("calendars").update(v).eq("id",id).select().single() : sb.from("calendars").insert(v).select().single(); },
@@ -1053,6 +1063,9 @@ const api = window.WW_TEST_API || {
   saveHealthWeek(row){ return sb.from("health_weeks").upsert({...row, updated_at:new Date().toISOString()},{onConflict:"user_id,week_start"}).select().single(); },
   reviewNow(){ return sb.functions.invoke(WORKER,{body:{action:"review_now"}}); },
   markRead(id){ return sb.from("reviews").update({read:true}).eq("id",id); },
+  loadCaptions(){ return sb.from("post_captions").select("*").gte("post_date", new Date(Date.now()-10*864e5).toISOString().slice(0,10)); },
+  saveCaption(key,caption){ return sb.from("post_captions").update({caption, updated_at:new Date().toISOString()}).eq("user_id",me.id).eq("item_key",key); },
+  caption(b){ return sb.functions.invoke(WORKER,{body:{action:"caption",...b}}); },
   loadWa(){ return sb.from("wa_items").select("*").eq("status","open").order("created_at",{ascending:false}).limit(60); },
   waAssigned(id,jobId){ return sb.from("wa_items").update({status:"done", job_id:jobId, done_at:new Date().toISOString(), updated_at:new Date().toISOString()}).eq("id",id); },
   setWa(id,status){ return sb.from("wa_items").update({status, done_at:status==="open"?null:new Date().toISOString(), updated_at:new Date().toISOString()}).eq("id",id); },
@@ -1090,10 +1103,11 @@ async function loadLife(){
     (data||[]).forEach(r=>{ try{ const j=JSON.parse(r.json); if(r.name==="money") L.money={items:j.items||[],paid:j.paid||{}}; else if(r.name==="finance") L.finance={...finDefaultsEmpty(), ...j}; else if(L[r.name]) L[r.name]=Array.isArray(j)?j:(j.items||[]); }catch{} });
     life=L; } catch { /* the life table isn't there yet */ }
 }
+async function loadCaptions(){ try { if(!api.loadCaptions) return; const {data,error}=await api.loadCaptions(); if(!error){ captions={}; (data||[]).forEach(r=>captions[r.item_key]=r); } } catch {} }
 async function loadWa(){ try { if(!api.loadWa) return; const {data,error}=await api.loadWa(); if(!error) waItems=data||[]; } catch {} }
 async function saveLife(name){ const {error}=await api.saveLife(name, name==="money"?life.money:life[name]); if(error) toast("Couldn't save: "+error.message); return !error; }
 async function reload(){
-  const [d] = await Promise.all([api.loadAll(), loadHealth(), loadLife(), loadTeam(), loadWa()]);
+  const [d] = await Promise.all([api.loadAll(), loadHealth(), loadLife(), loadTeam(), loadWa(), loadCaptions()]);
   if (d.error) { if (d.missing) return showSetup(); return toast("Couldn't load: "+(d.error.message||d.error)); }
   applyData(d); render();
 }
@@ -1177,9 +1191,25 @@ function postRowHtml(p){
   return `<div class="prow"><span class="sw" style="background:${postColor(p)};border-radius:50%"></span>
     <button class="t" data-post="${esc(p.id)}" style="text-align:left"><b>${esc(p.title)}</b><span>${esc(p.calNames)}${st.made&&!st.scheduled?" · <b class='schedme'>made, schedule it</b>":st.sent?" · with "+esc(designerName()):""}${files(p).length?` · 📎 ${files(p).length} design${files(p).length>1?"s":""}`:""}</span></button>
     <button class="st ${st.made?"on":""}" data-pk="${esc(p.id)}" data-f="made">Made</button>
-    <button class="st ${st.scheduled?"on":""}" data-pk="${esc(p.id)}" data-f="scheduled">Scheduled</button></div>`;
+    <button class="st ${st.scheduled?"on":""}" data-pk="${esc(p.id)}" data-f="scheduled">Scheduled</button></div>${capLineHtml(p)}`;
+}
+/* captions: written by the worker from the uploaded design, copied in one tap */
+const capOf = p => captions[p.key] || (p.shared ? captions[oldKey(p.key)] : null) || null;
+function capLineHtml(p){
+  const c=capOf(p); if(!c || p.status.scheduled) return "";
+  if (c.status==="working") return `<div class="capline busy" data-capfor="${esc(p.key)}"><span>✍️ Writing the caption…</span></div>`;
+  if (c.status==="error" && !c.caption) return `<div class="capline" data-capfor="${esc(p.key)}"><span class="muted">Caption failed: ${esc((c.error||"").slice(0,60))}</span><button class="btn soft sm" data-capopen="${esc(p.id)}">Try again</button></div>`;
+  const first=(c.caption||"").split("\n").find(x=>x.trim())||"";
+  return `<div class="capline" data-capfor="${esc(p.key)}"><span>${esc(first)}</span>${c.flag?`<b class="capflag" title="${esc(c.flag)}">check</b>`:""}<button class="btn sm" data-capcopy="${esc(p.id)}">Copy caption</button></div>`;
+}
+async function copyText(t){ try { await navigator.clipboard.writeText(t); return true; } catch { const a=document.createElement("textarea"); a.value=t; document.body.appendChild(a); a.select(); let ok=false; try{ ok=document.execCommand("copy"); }catch{} a.remove(); return ok; } }
+function capRefresh(key){
+  if (document.querySelector(`#capBox[data-key="${CSS.escape(key)}"]`) && window.__capSheet) window.__capSheet();
+  if (tab==="today") renderToday();
 }
 function wire(root){
+  root.querySelectorAll("[data-capcopy]").forEach(b=>b.onclick=async e=>{ e.stopPropagation(); const p=postIndex[b.dataset.capcopy], c=p&&capOf(p); if(!c?.caption) return; toast(await copyText(c.caption)?"Caption copied. Paste it with the design.":"Couldn't copy"); });
+  root.querySelectorAll("[data-capopen]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPost(postIndex[b.dataset.capopen]); });
   root.querySelectorAll("[data-pk]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const p=postIndex[b.dataset.pk]; if(p) togglePost(p, b.dataset.f); });
   root.querySelectorAll("[data-post]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPost(postIndex[b.dataset.post]); });
   root.querySelectorAll("[data-ev]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); openEvent(events.find(x=>x.id===b.dataset.ev), b.dataset.date); });
@@ -1743,6 +1773,7 @@ function openPost(p){
     </div>
     ${p.source==="planner"||p.source==="world"?`<div class="fl"><span class="label">Designs</span><div id="pFiles"></div>
       <label class="btn ghost sm" style="cursor:pointer">${icon("plus")} Upload a design yourself<input type="file" id="pUp" multiple accept="image/*,video/*,application/pdf" hidden></label></div>`:""}
+    ${p.source==="planner"||p.source==="world"?`<div class="fl"><span class="label">Caption</span><div id="capBox" data-key="${esc(capOf(p)?.item_key||p.key)}"></div></div>`:""}
     <div class="actions">
       ${it?`<button class="btn soft" id="pEdit">Edit</button>`:""}
       ${p.source==="world"?`<button class="btn ghost" id="pSkip">No post for ${esc(shortName(p.cal))} this day</button>`:""}
@@ -1752,6 +1783,7 @@ function openPost(p){
   $("sheetRoot").querySelectorAll(".seg3 [data-f]").forEach(b=>b.onclick=async()=>{ closeSheet(); await togglePost(p,b.dataset.f); });
   if ($("pAssign")) $("pAssign").onclick=async()=>{ closeSheet(); await togglePost(p,"sent"); };
   if ($("pFiles")) designsHtmlInto(p, $("pFiles"));
+  if ($("capBox")) capBoxInto(p, $("capBox"));
   if ($("pUp")) $("pUp").onchange=async()=>{ const date=p.key.split("@").pop(); let n=0;
     for (const f of $("pUp").files){ if(f.size>50*1024*1024){ toast(f.name+" is over 50 MB"); continue; }
       const path=`${me.id}/${date}/${Math.random().toString(36).slice(2,10)}-${f.name.replace(/[^\w.\- ()]+/g,"_").slice(-120)}`;
@@ -3315,6 +3347,30 @@ async function openDesignerPortal(){
   if ($("dpOff")) $("dpOff").onclick=async()=>{ const {error}=await api.setDesignerToken(null,null); if(error) return toast(error.message); closeSheet(); toast("Designer link turned off"); };
 }
 /* the designs attached to a post: thumbnails, download, add your own */
+function capBoxInto(p, el){
+  const draw=()=>{ if(!document.body.contains(el)) { window.__capSheet=null; return; }
+    const c=capOf(p), busy=c?.status==="working";
+    el.innerHTML = busy ? `<div class="capbusy">✍️ Writing the caption from the design…</div>`
+      : c?.caption ? `<textarea id="capText" class="field captext" rows="9">${esc(c.caption)}</textarea>
+        ${c.flag?`<div class="capnote"><b>Quick flag:</b> ${esc(c.flag)}</div>`:""}
+        <div class="actions"><button class="btn" id="capCopy">Copy caption</button><button class="btn soft" id="capRedo">Redo</button></div>
+        <div class="caprow"><input id="capNote" class="field" placeholder="Change it: e.g. shorter, add the date, more formal" maxlength="300"><button class="btn soft sm" id="capFix">Rewrite</button></div>`
+      : `${c?.status==="error"?`<div class="capnote">Last try failed: ${esc(c.error||"")}</div>`:""}<button class="btn soft" id="capMake">✍️ Write the caption${files(p).length?" from the design":""}</button>
+        <div class="small muted">${files(p).length?"":"No design yet, so it writes from the title. It's redone automatically when the design is uploaded."}</div>`;
+    const run=async(note)=>{ const key=capOf(p)?.item_key||p.key; captions[key]={...(captions[key]||{item_key:key}),status:"working"}; draw(); if(tab==="today") renderToday();
+      const college=(p.cals||[]).map(x=>x.name).join(" ");
+      const {data,error}=await api.caption({item_key:key, date:p.key.split("@").pop(), note, college, title:p.title});
+      const err=error?.message||data?.error; if(err){ captions[key]={...captions[key],status:"error",error:err}; toast("Caption: "+err); }
+      else captions[key]={...captions[key],status:"ready",caption:data.caption,flag:data.flag,error:null};
+      draw(); if(tab==="today") renderToday(); };
+    if ($("capCopy")) $("capCopy").onclick=async()=>toast(await copyText($("capText").value)?"Caption copied":"Couldn't copy");
+    if ($("capRedo")) $("capRedo").onclick=()=>run();
+    if ($("capMake")) $("capMake").onclick=()=>run();
+    if ($("capFix")) $("capFix").onclick=()=>{ const n=$("capNote").value.trim(); if(!n) return toast("Type what to change"); run(n); };
+    if ($("capText")) $("capText").onchange=async()=>{ const key=capOf(p).item_key, v=$("capText").value; captions[key].caption=v; const r=await api.saveCaption(key,v); toast(r.error?"Couldn't save":"Caption saved"); };
+  };
+  window.__capSheet=draw; draw();
+}
 async function designsHtmlInto(p, el){
   const list=files(p);
   if (!list.length) { el.innerHTML=`<div class="small muted">No design uploaded yet.</div>`; return; }
@@ -3873,7 +3929,7 @@ function handleLink(url){
     me=user; $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
     let d; try { d=await api.loadAll(); } catch(e){ d={error:e}; }
     if (d.error) { if (d.missing) return showSetup(); toast("Couldn't load: "+(d.error.message||d.error)); me=null; return; }
-    await loadHealth(); await loadLife(); await loadTeam(); await loadWa();
+    await loadHealth(); await loadLife(); await loadTeam(); await loadWa(); await loadCaptions();
     applyData(d); started=true; api.subscribe(reloadSoon);
     window.aiReady = api.getAi().then(r=>{ const a=r?.data?.[0]; if(a) ai={...ai,...a}; aiOn=!!(a && a.enabled && a.has_key); }).catch(()=>{});
     showTab(tab);
