@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-11b">
+<meta name="ww-build" content="2026-12-12a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -453,6 +453,11 @@ code.field{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding:9px 1
 .stb.doing{background:var(--warn);border-color:var(--warn);color:#3a2600}
 .stb.done{background:var(--ok);border-color:var(--ok);color:#fff}
 .addjob{font-size:13.5px;font-weight:800;color:var(--brand);text-align:left;padding:4px 2px}
+.jlist .prevbtn{width:100%;padding:9px 12px;border-radius:12px;border:1px dashed var(--line);background:none;font-weight:800;font-size:13.5px;color:var(--brand)}
+.jlist .prevbtn em{font-style:normal;color:var(--muted);margin-left:4px}
+.prevlist{display:grid;gap:8px}.tmon{font-size:12.5px;font-weight:800;color:var(--muted);margin:4px 2px -2px}
+.tdiv{font-size:12.5px;font-weight:800;color:var(--muted);margin:8px 2px -2px}
+.job .hth{margin-right:2px}
 .hsum{display:flex;gap:8px}.hsum div{flex:1;border:1px solid var(--line);border-radius:14px;padding:8px 10px}.hsum b{display:block;font-size:22px;line-height:1.15}.hsum span{font-size:12px;font-weight:700;color:var(--muted)}
 .hmh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:6px 2px -4px}.hmh b{font-size:15.5px}.hmh span{font-size:12.5px;font-weight:700;color:var(--muted)}
 .hrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:8px 10px 8px 0;overflow:hidden;width:100%;text-align:left}
@@ -905,7 +910,7 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
   </section>
 
   <section class="screen hidden" id="sTeam">
-    <div class="head"><div><button class="backb" id="tmBack">‹ Today</button><h1>Team work</h1></div><div style="display:flex;gap:6px"><button class="btn soft sm" id="tmDone">✓ Done</button><button class="btn sm" id="tmNew">+ Job</button></div></div>
+    <div class="head"><div><button class="backb" id="tmBack">‹ Today</button><h1>Team work</h1></div><button class="btn sm" id="tmNew">+ Job</button></div>
     <div class="scroll" id="teamBody"></div>
   </section>
 
@@ -1147,7 +1152,6 @@ document.querySelectorAll("#nav button[data-tab]").forEach(b=>b.onclick=()=>show
 $("tmBack").onclick=()=>showTab("today");
 $("finBack").onclick=()=>showTab("today");
 $("tmNew").onclick=()=>openJob(null, teamFilter!=="all"?teamFilter:null);
-$("tmDone").onclick=()=>openTeamDone(teamFilter!=="all"?teamFilter:"all");
 $("navAdd").onclick=()=>openAdd(tab==="cal"?calDate:todayStr());
 function showTab(t){
   if (!["today","cal","review","settings","team","fin"].includes(t)) t="today";
@@ -1818,7 +1822,7 @@ function openAdd(date){
     <h2 style="text-align:center;margin:0">What do you want to add?</h2>
     <button class="mic" id="qMic" aria-label="Speak to add">${icon("mic")}</button>
     <div class="small muted" id="qMicHelp" style="text-align:center">${voiceAI?"Tap and just say it, in English or Urdu. Tap again to stop.":"Tap, then press the 🎤 on your keyboard and say it."}</div>
-    ${voiceAI?`<div class="vhelp">${["Meeting with Sam Thursday 11pm","Move Sofia meeting to 4pm","What's tomorrow?","When am I free Friday?","Find 2 hours for editing","APS post done","Committee paid","Remind me at 3 to call Hamza","I'll sleep at 11 tonight","Kal 3 baje meeting","Undo that"].map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:""}
+    ${voiceAI?`<div class="vhelp">${["Meeting with Sam Thursday 11pm","Move Sofia meeting to 4pm","What's tomorrow?","When am I free Friday?","Find 2 hours for editing","APS post done","Committee paid","Remind me at 3 to call Hamza","-1000 amma","5000 fuel","+20k freelance","I'll sleep at 11 tonight","Kal 3 baje meeting","Undo that"].map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:""}
     <input id="qText" class="field" placeholder="Or type it here" maxlength="300" enterkeyhint="go" autocomplete="off">
     <div class="actions"><button class="btn" id="qGo">Add</button><button class="btn ghost" id="qForm">Use a form</button></div>
     <div class="more-add"><span class="small muted">Also:</span><button data-t="post">📌 College post</button><button data-t="bday">🎂 Birthday</button><button data-t="note">❔ To confirm</button></div></div>`);
@@ -1826,6 +1830,8 @@ function openAdd(date){
   const go = async()=>{
     const text=$("qText").value.trim(); if(!text) return toast("Say or type what you want to add");
     const btn=$("qGo"); btn.disabled=true; btn.textContent="Reading…";
+    const mq=parseMoneyLine(text);
+    if (mq) { await addQuickMoney(mq); closeSheet(); return; }
     const im=text.match(/^ideas?\s*[:\-–,]?\s+(.{3,})/i);
     if (im) { await addIdea(im[1]); closeSheet(); return toast("Saved to your ideas 💡"); }
     const nm=nowMin()%DAY, local = W.parseQuick(text, cals, todayStr(), nm);
@@ -2707,6 +2713,36 @@ function finDefaults(){
     plans: cm ? [{id:"plan-committee",link:cm.id,title:"Committee",amount:Number(cm.amount)||0,day:Number(cm.day)||10,start:todayStr().slice(0,7),months:12,payout:null,payoutAmount:0}] : []};
 }
 const finD = () => life.finance || (life.finance = finDefaults());
+/* quick money from the + box: "-1000 amma", "5000 fuel", "fuel 1.5k", "+20k freelance" */
+function parseMoneyLine(text){
+  const t=text.trim().replace(/\s+/g," ");
+  if (/\b(am|pm|baje|o'?clock|at|tomorrow|kal|today|aaj|meeting|remind|minutes?|mins?|hours?|hrs?)\b|:\d\d/i.test(t)) return null;
+  const num="(?:rs\\.?\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|thousand|hazar|hazaar|lakh)?";
+  let m=t.match(new RegExp(`^([+\\-−])?\\s*${num}\\s+(.{1,60})$`,"i")), sign, n, unit, what;
+  if (m) [ , sign, n, unit, what]=m;
+  else if ((m=t.match(new RegExp(`^(.{1,60}?)\\s+([+\\-−])?\\s*${num}$`,"i")))) [ , what, sign, n, unit]=m;
+  else return null;
+  let amt=parseFloat(String(n).replace(/,/g,""))*({k:1e3,thousand:1e3,hazar:1e3,hazaar:1e3,lakh:1e5}[(unit||"").toLowerCase()]||1);
+  if (!amt || !isFinite(amt)) return null;
+  if (!sign && !unit && amt<50) return null;          /* "2 coffees" is not money */
+  what=what.replace(/^(for|on|to|ko|ka|ki|ke)\s+/i,"").replace(/\s+(ko|diye|dia|diya|gave|paid)$/i,"").trim();
+  if (!what || /^\d/.test(what)) return null;
+  const kind = sign==="+" ? "in" : "out";
+  const w=what.toLowerCase(), cat = kind==="in" ? null :
+    /petrol|fuel|diesel|cng/.test(w)?"Fuel":/\bamm?[ia]\b|ammi|ammy|abb?u|mama|papa|mother|father|mom|dad|bhai|behen|behan|sister|brother|family|ghar/.test(w)?"Family":
+    /food|khana|lunch|dinner|breakfast|nashta|chai|tea|coffee|pizza|burger|restaurant|grocer|sabzi|doodh|milk/.test(w)?"Food":
+    /bill|bijli|electric|gas|internet|wifi|mobile|load|package|rent|kiraya/.test(w)?"Bills":
+    /shop|clothes|kapr|shoes|amazon|daraz/.test(w)?"Shopping":/movie|cinema|game|fun|outing/.test(w)?"Fun":"Other";
+  return {kind, amount:Math.round(amt), title:what.charAt(0).toUpperCase()+what.slice(1), cat};
+}
+async function addQuickMoney(q){
+  const f=finD(), row={id:finId("m"), kind:q.kind, amount:q.amount, date:todayStr(), title:q.title, line:"cash", at:new Date().toISOString(), ...(q.kind==="out"?{cat:q.cat}:{})};
+  f.moves.push(row);
+  if (!await finSave()) { f.moves=f.moves.filter(x=>x.id!==row.id); return toast("Couldn't save it, try again"); }
+  let tail=""; try { const now=finToday(); tail=` · in hand ${fcAmt(now.cash)}`; if (q.kind==="out" && f.budget?.amount) tail+=` · ${fcAmt(Math.max(0,f.budget.amount-monthSpent()))} left this month`; } catch {}
+  toast(`${q.kind==="out"?"−":"+"}${fcAmt(q.amount)} ${q.kind==="out"?"for":"from"} ${q.title}${tail}`);
+  if (tab==="fin") renderFin(); else render();
+}
 async function finSave(){ return saveLife("finance"); }
 const finId = p => p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 /* "50k", "1.5 lakh", "2 crore", "50,000" → a number */
@@ -3218,7 +3254,27 @@ function postJobHtml(x){
   const late=x.status!=="done" && x.date<todayStr();
   return `<div class="job ${x.status}"><i class="jb" style="background:${postColor(x.p)}"></i>
     <button class="t" data-post="${esc(x.p.id)}"><b>📌 ${esc(x.p.title)}</b><span class="small muted">${esc(x.p.calNames)} · <span style="${late?"color:var(--bad);font-weight:800":""}">${esc(relDay(x.date))}</span> · assigned post</span></button>
+    ${(()=>{ const f=files(x.p).find(f=>teamThumbs[f.path]); return f?`<a class="hth" href="${esc(teamThumbs[f.path])}" target="_blank" rel="noopener"><img src="${esc(teamThumbs[f.path])}" alt="" onerror="this.parentNode.textContent='🖼'"></a>`:""; })()}
     <button class="stb ${x.status}" data-pst="${esc(x.p.id)}">${stLabel[x.status]}</button></div>`;
+}
+/* previous work: finished before today, newest first */
+let teamPrevOpen={}, teamPrevRow={}, teamThumbs={}, teamThumbAsked={};
+async function loadTeamHist(){ try { const {data,error}=await api.teamHistory(); if(!error && data?.people) teamHist=data.people; else toast(error?.message||data?.error||"Couldn't load previous work"); } catch(e){ toast(e.message); } if (tab==="team") renderTeam(); }
+function prevItems(pid){ const h=teamHist?.find(x=>x.person===pid); if(!h) return null; const t=todayStr();
+  return (h.jobs||[]).map(j=>({k:"j"+j.id, kind:"job", j, date:j.done||j.due||"", title:j.title, color:clientOf(j.client)?.[2], sub:[clientOf(j.client)?.[1], "finished "+fmtDay(j.done||j.due,{day:"numeric",month:"short"})]}))
+    .concat((h.posts||[]).filter(x=>x.date<t).map(x=>({k:"p"+x.key, kind:"post", x, date:x.date, title:/\bpost$/i.test(x.title||"")?x.title:x.title+" post", color:/law/i.test(x.college||"")?"#8c1d2f":"#0b8a84", sub:[x.college?(/law/i.test(x.college)?"AILC":"Superior"):"", fmtDay(x.date,{weekday:"short",day:"numeric",month:"short"}), x.scheduled?"posted":""]})))
+    .sort((a,b)=>b.date.localeCompare(a.date)); }
+function prevCount(pid){ const l=prevItems(pid); return l?l.length:null; }
+function prevRowsHtml(p){
+  const list=prevItems(p.id);
+  if (!list) return `<div class="small muted" style="padding:4px 2px">Loading previous work…</div>`;
+  let last="";
+  return `<div class="prevlist">${list.map(x=>{ const m=x.date.slice(0,7), lab=m!==last?`<div class="tmon">${esc(new Date(m+"-15T12:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}))}</div>`:""; last=m;
+      const fl=x.kind==="post"?(x.x.files||[]):[], img=fl.find(f=>f.url&&/^image\//.test(f.mime||"")), key=p.id+"|"+x.k;
+      return lab+`<button class="hrow" data-hk="${esc(key)}"><i class="jb" style="background:${esc(x.color||"var(--faint)")}"></i><span class="t"><b>${esc(x.title)}</b><span class="small muted">${esc(x.sub.filter(Boolean).join(" · "))}</span></span>
+        ${x.kind==="post"?`<span class="hth">${img?`<img src="${esc(img.url)}" alt="" onerror="this.parentNode.textContent='🖼'">`:fl.length?"📎":"✓"}</span>`:`<span class="stb done">Done</span>`}</button>
+        ${teamPrevRow[key]&&x.kind==="post"?`<div class="hfiles">${fl.map(f=>`<a href="${esc(f.url||"#")}" target="_blank" rel="noopener">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="">`:esc(f.name)}</a>`).join("")||`<span class="small muted">Marked made. No picture was uploaded for this one.</span>`}</div>`:""}`; }).join("")||`<div class="small muted">Nothing finished yet.</div>`}
+    <button class="addjob" data-addpast="${esc(p.id)}">+ Add past work</button></div>`;
 }
 function sortJobs(a,b){ const o={doing:0,todo:1,done:2}; return o[a.status]-o[b.status] || ((b.priority==="urgent")-(a.priority==="urgent")) || (a.due||"9").localeCompare(b.due||"9") || a.created_at.localeCompare(b.created_at); }
 async function renderTeam(){
@@ -3233,9 +3289,13 @@ async function renderTeam(){
     const cn=teamCounts(p.id);
     return `<div class="tsec"><div class="tph"><span class="av" style="background:${esc(p.color||"var(--brand)")}">${esc((p.name||p.role_label||"?").charAt(0).toUpperCase())}</span>
       <button class="t" data-person="${esc(p.id)}"><b>${p.name?esc(p.name):`<span class="muted">Add name</span>`}</b><span class="small muted">${esc(p.role_label||ROLES.find(r=>r[0]===p.role)?.[1]||"")}${p.last_seen?` · opened ${esc(relDay(p.last_seen.slice(0,10)).toLowerCase())}`:p.link_made?" · link not opened yet":""}</span></button>
-      <button class="btn soft sm" data-pdone="${esc(p.id)}">✓ Done</button><button class="btn soft sm" data-plink="${esc(p.id)}">${icon("copy")} Link</button></div>
-      <div class="card jlist">${open.map(jobRowHtml).join("")}${ps.filter(x=>x.status!=="done").map(postJobHtml).join("")}
-        ${!open.length && !ps.filter(x=>x.status!=="done").length?`<div class="empty">Nothing given to ${esc(p.name||"them")} yet.</div>`:""}
+      <button class="btn soft sm" data-plink="${esc(p.id)}">${icon("copy")} Link</button></div>
+      <div class="card jlist">
+        <button class="prevbtn" data-prev="${esc(p.id)}">${teamPrevOpen[p.id]?"Hide previous work":"Show previous work"}${prevCount(p.id)!=null?` <em>${prevCount(p.id)}</em>`:""}</button>
+        ${teamPrevOpen[p.id]?prevRowsHtml(p):""}
+        ${teamPrevOpen[p.id]&&(open.length||ps.length)?`<div class="tdiv">Today and coming up</div>`:""}
+        ${open.map(j=>({d:j.due||"9999", h:jobRowHtml(j)})).concat(ps.map(x=>({d:x.date, h:postJobHtml(x)}))).sort((a,b)=>a.d.localeCompare(b.d)).map(x=>x.h).join("")}
+        ${!open.length && !ps.length?`<div class="empty">Nothing given to ${esc(p.name||"them")} yet.</div>`:""}
         <button class="addjob" data-newjob="${esc(p.id)}">+ Give ${esc(p.name||"them")} a job</button>
       </div></div>`;
   };
@@ -3260,7 +3320,14 @@ async function renderTeam(){
   body.querySelectorAll("[data-pst]").forEach(b=>b.onclick=async()=>{ const p=postIndex[b.dataset.pst]; if(!p) return; const cur=p.status.made?"done":p.status.sent?"doing":"todo", st=stNext[cur], date=p.key.split("@").pop();
     const r=await api.setPlannerTrack(p.key, date, st==="done"?{q:true,m:true}:st==="doing"?{q:true,m:false}:{q:false,m:false}); if(r?.error) return toast(r.error.message); toast(`${p.title}: ${stLabel[st]}`); reload(); });
   body.querySelectorAll("[data-post]").forEach(b=>b.onclick=()=>openPost(postIndex[b.dataset.post]));
-  body.querySelectorAll("[data-pdone]").forEach(b=>b.onclick=()=>openTeamDone(b.dataset.pdone));
+  body.querySelectorAll("[data-prev]").forEach(b=>b.onclick=()=>{ const id=b.dataset.prev; teamPrevOpen[id]=!teamPrevOpen[id]; if (teamPrevOpen[id] && !teamHist) loadTeamHist(); renderTeam(); });
+  body.querySelectorAll("[data-hk]").forEach(b=>b.onclick=async()=>{ const [pid,k]=b.dataset.hk.split("|"); const h=teamHist?.find(x=>x.person===pid);
+    if (k[0]==="p") { teamPrevRow[b.dataset.hk]=!teamPrevRow[b.dataset.hk]; return renderTeam(); }
+    const r=await api.job(k.slice(1)); if(r.error) return toast(r.error.message); openJob(r.data, null, {after:loadTeamHist}); });
+  body.querySelectorAll("[data-addpast]").forEach(b=>b.onclick=()=>openJob(null, b.dataset.addpast, {status:"done", after:loadTeamHist}));
+  /* design thumbnails for the posts in the list */
+  const need=[...new Set(Object.values(postIndex).flatMap(p=>files(p).filter(f=>/^image\//.test(f.mime||"") && !teamThumbs[f.path]).map(f=>f.path)))].filter(x=>!teamThumbAsked[x]);
+  if (need.length) { need.forEach(x=>teamThumbAsked[x]=1); api.signFiles(need).then(m=>{ Object.assign(teamThumbs,m); if (Object.keys(m).length && tab==="team") renderTeam(); }).catch(()=>{}); }
 }
 function openJob(j, personId, pre){
   const isNew=!j; const v=j?{...j}:{title:"", person_id:personId||teamPeople[0]?.id||null, client:null, due:null, priority:"normal", status:"todo", brief:"", refs:"", ...(pre||{})};
@@ -3296,47 +3363,6 @@ function openJob(j, personId, pre){
 }
 /* ---------- Team: everything each person has finished ---------- */
 let teamHist=null;
-async function openTeamDone(who){
-  let sel=who||"all", openRow={};
-  /* redraw inside the open sheet (keeps the scroll), or open it */
-  const put=html=>{ const sh=document.querySelector("#sheetRoot .sheet.hd"); if (sh) { sh.innerHTML=`<div class="grab"></div>${html}`; sh.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet); } else { sheet(html); document.querySelector("#sheetRoot .sheet")?.classList.add("hd"); } };
-  const draw=()=>{
-    const people=teamPeople.slice().sort((a,b)=>a.sort-b.sort||a.created_at.localeCompare(b.created_at));
-    const chips=`<div class="vchoose" id="hdWho"><button type="button" class="chipb ${sel==="all"?"on":""}" data-v="all">Everyone</button>${people.map(p=>`<button type="button" class="chipb ${sel===p.id?"on":""}" data-v="${esc(p.id)}">${esc(personName(p))}</button>`).join("")}</div>`;
-    if (!teamHist) return put(`<h2>Done work</h2>${chips}<div class="small muted">Loading…</div>`), wire();
-    const list=[];
-    for (const h of teamHist) if (sel==="all" || h.person===sel) {
-      const p=teamPeople.find(x=>x.id===h.person), pc=p?.color||"var(--faint)";
-      (h.jobs||[]).forEach(j=>list.push({k:"j"+j.id, kind:"job", j, date:j.done||j.due||"", title:j.title, who:personName(p), color:clientOf(j.client)?.[2]||pc, sub:[clientOf(j.client)?.[1], "finished "+fmtDay(j.done||j.due,{day:"numeric",month:"short"})]}));
-      (h.posts||[]).forEach(x=>list.push({k:"p"+x.key, kind:"post", x, date:x.date, title:(/\bpost$/i.test(x.title||"")?x.title:x.title+" post"), who:personName(p), color:/law/i.test(x.college||"")?"#8c1d2f":"#0b8a84", sub:[x.college?(/law/i.test(x.college)?"AILC":"Superior"):"", "post for "+fmtDay(x.date,{day:"numeric",month:"short"}), x.scheduled?"posted":""]}));
-    }
-    list.sort((a,b)=>b.date.localeCompare(a.date));
-    const nP=list.filter(x=>x.kind==="post").length, nJ=list.length-nP, ym=todayStr().slice(0,7), nM=list.filter(x=>x.date.startsWith(ym)).length;
-    const months={}; list.forEach(x=>(months[x.date.slice(0,7)||"Earlier"] ??= []).push(x));
-    const row=x=>{ const img=x.kind==="post" && (x.x.files||[]).find(f=>f.url && /^image\//.test(f.mime||""));
-      return `<button class="hrow" data-hk="${esc(x.k)}"><i class="jb" style="background:${esc(x.color)}"></i><span class="t"><b>${esc(x.title)}</b><span class="small muted">${esc([sel==="all"?x.who:"", ...x.sub].filter(Boolean).join(" · "))}</span></span>
-        ${x.kind==="post"?`<span class="hth">${img?`<img src="${esc(img.url)}" alt="" loading="lazy">`:(x.x.files||[]).length?"📎":"✓"}</span>`:`<span class="stb done">Done</span>`}</button>
-        ${openRow[x.k]&&x.kind==="post"?`<div class="hfiles">${(x.x.files||[]).map(f=>`<a href="${esc(f.url||"#")}" target="_blank" rel="noopener">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="" loading="lazy">`:esc(f.name)}</a>`).join("")||`<span class="small muted">Marked made. No file uploaded.</span>`}</div>`:""}`; };
-    put(`<h2>Done work</h2>${chips}
-      <div class="hsum">${nP?`<div><b>${nP}</b><span>${nP===1?"post":"posts"} made</span></div>`:""}<div><b>${nJ}</b><span>${nJ===1?"task":"tasks"} done</span></div><div><b>${nM}</b><span>this month</span></div></div>
-      <button class="addjob" id="hdAdd">+ Add past work${sel!=="all"?` for ${esc(personName(teamPeople.find(p=>p.id===sel)))}`:""}</button>
-      ${list.length?Object.keys(months).sort().reverse().map(m=>{ const xs=months[m], p=xs.filter(x=>x.kind==="post").length, j=xs.length-p;
-        return `<div class="hmh"><b>${esc(m==="Earlier"?m:new Date(m+"-15T12:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}))}</b><span>${[p?`${p} post${p>1?"s":""}`:"", j?`${j} task${j>1?"s":""}`:""].filter(Boolean).join(" · ")}</span></div>
-          <div class="jlist">${xs.map(row).join("")}</div>`; }).join(""):`<div class="empty">Nothing finished yet.</div>`}
-      <button class="btn ghost" data-close>Close</button>`);
-    wire(list);
-  };
-  const reloadHist=async()=>{ try { const {data,error}=await api.teamHistory(); if(!error && data?.people) teamHist=data.people; else toast(error?.message||data?.error||"Couldn't load the done work"); } catch(e){ toast(e.message); } if (document.querySelector("#sheetRoot .sheet.hd")) draw(); };
-  const wire=(list=[])=>{
-    $("hdWho")?.querySelectorAll("button").forEach(b=>b.onclick=()=>{ sel=b.dataset.v; draw(); });
-    if ($("hdAdd")) $("hdAdd").onclick=()=>openJob(null, sel!=="all"?sel:null, {status:"done", after:()=>{ teamHist=null; openTeamDone(sel); }});
-    document.querySelectorAll("[data-hk]").forEach(b=>b.onclick=async()=>{ const x=list.find(y=>y.k===b.dataset.hk); if(!x) return;
-      if (x.kind==="post") { openRow[x.k]=!openRow[x.k]; draw(); return; }
-      const r=await api.job(x.j.id); if(r.error) return toast(r.error.message); openJob(r.data, null, {after:()=>{ teamHist=null; openTeamDone(sel); }}); });
-  };
-  draw();
-  reloadHist();
-}
 const TEAM_COLORS=["#3157e8","#8c1d2f","#0b8a84","#b7791f","#7c3aed","#ea580c","#475569"];
 function openPerson(p){
   const isNew=!p; const v=p?{...p}:{name:"", role:"editor", role_label:"", color:TEAM_COLORS.find(c=>!teamPeople.some(x=>x.color===c))||TEAM_COLORS[0]};

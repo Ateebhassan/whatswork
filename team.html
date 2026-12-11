@@ -83,6 +83,12 @@ h2{font-family:var(--display);font-size:18px;font-weight:800;margin:24px 2px 8px
 .next .small-done{color:inherit}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
+.imgx{font-size:20px;opacity:.6}
+.prevbtn{margin-top:14px;width:100%;padding:11px 14px;border-radius:14px;background:var(--panel);border:1px dashed var(--line);font-weight:800;font-size:14px;color:var(--brand,#3157e8);text-align:center}
+.prevbtn em{font-style:normal;font-weight:700;color:var(--muted);margin-left:4px}
+.card.prev{margin-top:10px}.card.prev .item{opacity:.92}
+.mlab{padding:10px 16px 4px;font-size:12.5px;font-weight:800;color:var(--muted);border-top:1px solid var(--line)}.card.prev .mlab:first-child{border-top:0}
+.divider{margin:18px 4px 8px;font-size:13px;font-weight:800;color:var(--muted)}
 .seg{display:flex;gap:4px;background:var(--sunk);border-radius:14px;padding:4px;margin-top:14px}
 .seg button{flex:1;padding:9px 10px;border-radius:10px;font-weight:800;font-size:14px;color:var(--muted)}
 .seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -103,7 +109,7 @@ a.fthumb{text-decoration:none}
   <div class="hi" id="hi"></div>
   <h1 id="title">Your work</h1>
   <div class="count" id="count"></div>
-  <div class="seg" id="seg" hidden><button data-v="todo" class="on">To do</button><button data-v="done">✓ Done</button></div>
+
   <main id="main"><div class="empty">Loading…</div></main>
   <div class="foot">This list updates on its own. Keep this link private.</div>
 </div>
@@ -118,7 +124,7 @@ const key = new URLSearchParams(location.hash.slice(1)).get("k") || "";
 const CLIENTS = {ailc:["AILC","#8c1d2f"], superior:["Superior","#008183"], ceo:["CEO brand","#b7791f"], chamber:["Chamber","#475569"], tariq:["Tariq Studio","#111827"], other:["Other","#7c3aed"]};
 const ST = {todo:"To do", doing:"Doing", done:"Done"};
 const postT = t => /\bpost$/i.test(t||"") ? t : (t||"A")+" post";
-let data = null, open = {}, inited = false, view = "todo", hist = null;
+let data = null, open = {}, inited = false, showPrev = false, hist = null;
 
 async function call(body){
   const r = await fetch(FN, { method:"POST", headers:{ "Content-Type":"application/json", apikey:SUPABASE_KEY, Authorization:"Bearer "+SUPABASE_KEY }, body: JSON.stringify({ key, ...body }) });
@@ -153,7 +159,7 @@ function tagsHtml(x){
 function detailHtml(x){
   const fl = x.post ? (x.post.files||[]) : [];
   return `${x.brief?`<div class="brief">${linkify(x.brief)}</div>`:""}${x.refs?`<div class="brief">🔗 ${linkify(x.refs)}</div>`:""}
-    ${x.post?`<div class="files">${fl.map(f=>`<span class="fthumb">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="">`:`<span class="fname">${esc(f.name)}</span>`}${f.by==="designer"?`<button class="fdel" data-fdel="${esc(f.id)}" aria-label="Remove this file">✕</button>`:""}</span>`).join("")}</div>
+    ${x.post?`<div class="files">${fl.map(f=>`<span class="fthumb">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="" onerror="imgFail(this)">`:`<span class="fname">${esc(f.name)}</span>`}${f.by==="designer"?`<button class="fdel" data-fdel="${esc(f.id)}" aria-label="Remove this file">✕</button>`:""}</span>`).join("")}</div>
       <label class="b up"><input type="file" accept="image/*,video/*,application/pdf" multiple hidden data-up="${esc(x.id)}">⬆ ${fl.length?"Upload another":"Upload the design"}</label>
       <div class="upbar" hidden data-bar="${esc(x.id)}"><i></i></div>`:""}`;
 }
@@ -168,18 +174,20 @@ function render(){
   const name=data.name||"";
   $("hi").textContent = (new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening")+(name?", "+name:"");
   document.title = (name?name+": ":"")+"My work";
-  $("seg").hidden=false;
-  $("seg").querySelectorAll("button").forEach(b=>{ b.classList.toggle("on", b.dataset.v===view); if(b.dataset.v==="done") b.innerHTML=`✓ Done${hist?` <em>${hist.jobs.length+hist.posts.length}</em>`:""}`; });
-  if (view==="done") return renderDone();
   $("title").textContent = "Your work";
   const late=active.filter(x=>x.due && x.due<data.today).length;
   $("count").innerHTML = active.length ? `<b>${active.length}</b> to finish${late?` · <b style="color:var(--bad)">${late} late</b>`:""}` : "";
-  if (!active.length && !list.length) { $("main").innerHTML=`<div class="big-empty"><div>🎉</div>Nothing to do right now.<br>New work will show up here.</div>`; return; }
   if (!inited && active[0]) { open[active[0].id]=true; inited=true; }
+  const nPrev = hist ? prevList().length : null;
+  /* below: today onwards, oldest date first — still to do, plus posts already made for upcoming days */
+  const now = active.concat(done.filter(x=>x.post && x.due>=data.today)).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999"));
   $("main").innerHTML = `
-    ${active.length?`<div class="card">${active.map(x=>itemHtml(x)).join("")}</div>`:`<div class="big-empty"><div>🎉</div>All done. Nice work.<br>Tap <b>✓ Done</b> above to see everything you've finished.</div>`}`;
+    <button class="prevbtn" id="prevBtn" aria-expanded="${showPrev}">${showPrev?"Hide previous work":"Show previous work"}${nPrev?` <em>${nPrev}</em>`:""}</button>
+    ${showPrev?prevHtml():""}
+    ${now.length?`${showPrev?`<div class="divider">Today and coming up</div>`:""}<div class="card">${now.map(x=>itemHtml(x)).join("")}</div>`:`<div class="big-empty"><div>🎉</div>Nothing to do right now.<br>New work will show up here.</div>`}`;
+  $("prevBtn").onclick=()=>{ showPrev=!showPrev; if (showPrev && !hist) loadHist(); render(); };
   $("main").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{ open[b.dataset.open]=!open[b.dataset.open]; render(); });
-  $("main").querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>setStatus(b.dataset.id, b.dataset.s, b));
+  $("main").querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{ await setStatus(b.dataset.id, b.dataset.s, b); if (hist) loadHist(); });
   $("main").querySelectorAll("[data-up]").forEach(inp=>inp.onchange=()=>upload(inp.dataset.up, [...inp.files]));
   $("main").querySelectorAll("[data-fdel]").forEach(b=>b.onclick=async e=>{ e.preventDefault(); if(!confirmDel(b)) return; try { await call({action:"team_delete", id:b.dataset.fdel}); toast("Removed"); await load(); } catch(err){ toast(err.message); } });
 }
@@ -193,39 +201,32 @@ function histList(){
     return {id:"p"+p.key, kind:"post", post:p, title:postT(p.title), client:cl, date:p.date, sub:"Post for "+shortDay(p.date)+(p.scheduled?" · posted":"")}; });
   return jobs.concat(posts).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
-function plural(n, w){ return `${n} ${w}${n===1?"":"s"}`; }
-function renderDone(){
-  $("title").textContent = "Done";
-  $("count").innerHTML = "";
-  if (!hist) { $("main").innerHTML=`<div class="empty">Loading your finished work…</div>`; return; }
-  const list=histList();
-  if (!list.length) { $("main").innerHTML=`<div class="big-empty"><div>📂</div>Nothing finished yet.<br>Work you finish shows up here.</div>`; return; }
-  const nP=list.filter(x=>x.kind==="post").length, nJ=list.length-nP, ym=data.today.slice(0,7), thisM=list.filter(x=>(x.date||"").startsWith(ym)).length;
-  const months={}; list.forEach(x=>(months[(x.date||"0000-00").slice(0,7)] ??= []).push(x));
-  $("main").innerHTML = `<div class="sum">${nP?`<div><b>${nP}</b><span>${nP===1?"post":"posts"} made</span></div>`:""}${nJ||!nP?`<div><b>${nJ}</b><span>${nJ===1?"task":"tasks"} done</span></div>`:""}<div><b>${thisM}</b><span>this month</span></div></div>
-    ${Object.keys(months).sort().reverse().map(m=>{ const xs=months[m], p=xs.filter(x=>x.kind==="post").length, j=xs.length-p;
-      return `<div class="mh"><h2>${esc(m==="0000-00"?"Earlier":MONTH(m))}</h2><span>${[p?plural(p,"post"):"", j?plural(j,"task"):""].filter(Boolean).join(" · ")}</span></div>
-        <div class="card">${xs.map(histItemHtml).join("")}</div>`; }).join("")}`;
-  $("main").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{ open[b.dataset.open]=!open[b.dataset.open]; render(); });
-  $("main").querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{ await setStatus(b.dataset.id, b.dataset.s, b); hist=null; loadHist(); });
-  $("main").querySelectorAll("[data-up]").forEach(inp=>inp.onchange=()=>upload(inp.dataset.up, [...inp.files]));
-  $("main").querySelectorAll("[data-fdel]").forEach(b=>b.onclick=async e=>{ e.preventDefault(); if(!confirmDel(b)) return; try { await call({action:"team_delete", id:b.dataset.fdel}); toast("Removed"); await load(); } catch(err){ toast(err.message); } });
+/* above: finished work from before today, newest first (tasks by the day they were finished) */
+function prevList(){ return hist ? histList().filter(x=>x.kind==="job" || (x.date||"")<data.today) : []; }
+function prevHtml(){
+  if (!hist) return `<div class="card"><div class="empty">Loading your previous work…</div></div>`;
+  const list=prevList();
+  if (!list.length) return `<div class="card"><div class="empty">Nothing finished yet.</div></div>`;
+  let lastM="";
+  return `<div class="card prev">${list.map(x=>{ const m=(x.date||"").slice(0,7); const lab=m!==lastM?`<div class="mlab">${esc(MONTH(m))}</div>`:""; lastM=m; return lab+histItemHtml(x); }).join("")}</div>`;
 }
+/* a picture that fails to load gets one more try, then shows a small picture icon */
+function imgFail(el){ if (!el.dataset.retry) { el.dataset.retry=1; const u=el.getAttribute("src"); el.removeAttribute("src"); setTimeout(()=>{ el.src=u; },1500); return; } el.replaceWith(Object.assign(document.createElement("span"),{textContent:"🖼",className:"imgx"})); }
+function plural(n, w){ return `${n} ${w}${n===1?"":"s"}`; }
 function histItemHtml(x){
   const c=x.client&&CLIENTS[x.client], fl=x.post?(x.post.files||[]):[], img=fl.find(f=>f.url&&/^image\//.test(f.mime||""));
   const live=all().find(y=>y.id===x.id);   /* still on the current list: can upload again or undo */
   return `<div class="item done-h"><button class="row" data-open="${esc(x.id)}">${dateBlock(x.date)}<i class="bar" style="background:${c?c[1]:"var(--faint)"}"></i>
     <span class="t"><b>${esc(x.title)}</b><span>${esc([c?c[0]:"", x.sub].filter(Boolean).join(" · "))}</span></span>
-    ${x.post?`<span class="hthumb">${img?`<img src="${esc(img.url)}" alt="" loading="lazy">`:fl.length?"📎":"✓"}</span>`:`<span class="pill done">Done</span>`}</button>
+    ${x.post?`<span class="hthumb">${img?`<img src="${esc(img.url)}" alt="" onerror="imgFail(this)">`:fl.length?"📎":"✓"}</span>`:`<span class="pill done">Done</span>`}</button>
     ${open[x.id]?`<div class="more">${live&&x.post&&x.date>=data.today?detailHtml(live):`${x.brief?`<div class="brief">${linkify(x.brief)}</div>`:""}${x.refs?`<div class="brief">🔗 ${linkify(x.refs)}</div>`:""}
-      ${fl.length?`<div class="files">${fl.map(f=>`<a class="fthumb" href="${esc(f.url||"#")}" target="_blank" rel="noopener">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="" loading="lazy">`:`<span class="fname">${esc(f.name)}</span>`}</a>`).join("")}</div>`:x.post?`<div class="small-done">✓ Made</div>`:""}`}
+      ${fl.length?`<div class="files">${fl.map(f=>`<a class="fthumb" href="${esc(f.url||"#")}" target="_blank" rel="noopener">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="" onerror="imgFail(this)">`:`<span class="fname">${esc(f.name)}</span>`}</a>`).join("")}</div>`:x.post?`<div class="small-done">✓ Made</div>`:""}`}
       ${live&&x.job?buttons(live):""}</div>`:""}</div>`;
 }
 async function loadHist(){
   try { hist=await call({action:"team_history"}); } catch(e){ toast(e.message); }
   if (data) render();
 }
-$("seg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ view=b.dataset.v; open={}; if (view==="done" && !hist) loadHist(); render(); window.scrollTo(0,0); });
 function dateBlock(d, late){
   if (!d) return `<span class="dt"><b>-</b></span>`;
   const t=new Date(d+"T12:00:00Z");
@@ -268,7 +269,7 @@ async function setStatus(id, s, btn){
 }
 async function load(){
   if (!/^wt_[0-9a-f]{48}$/.test(key)) { $("main").innerHTML=`<div class="big-empty"><div>🔒</div>This link isn't complete. Ask for the link again.</div>`; return; }
-  try { data=await call({action:"team_list"}); if (view==="done") { hist=await call({action:"team_history"}).catch(()=>hist); } render(); if (!hist) loadHist(); }
+  try { data=await call({action:"team_list"}); if (showPrev) { hist=await call({action:"team_history"}).catch(()=>hist); } render(); if (!hist) loadHist(); }
   catch(e){ if(!data) $("main").innerHTML=`<div class="big-empty"><div>🔒</div>${esc(e.message)}</div>`; }
 }
 load();

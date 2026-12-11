@@ -864,7 +864,8 @@ async function signedUrls(paths: string[]) {
   if (!paths.length) return {};
   const j = await storageFetch(`/object/sign/designs`, { expiresIn: 3600, paths });
   const out: Record<string, string> = {};
-  for (const x of j as any[]) if (x.signedURL) out[x.path] = `${SUPABASE_URL}/storage/v1${x.signedURL}`;
+  /* encode spaces etc. in file names so every phone loads the picture */
+  for (const x of j as any[]) if (x.signedURL) { const [pth, q] = String(x.signedURL).split("?"); out[x.path] = `${SUPABASE_URL}/storage/v1${encodeURI(decodeURI(pth))}${q ? "?" + q : ""}`; }
   return out;
 }
 async function designerList(uid: string, days: number) {
