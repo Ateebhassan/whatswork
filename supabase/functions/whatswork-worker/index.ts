@@ -985,6 +985,47 @@ async function teamPerson(key: string) {
   await sql`update public.team_people set last_seen = now() where id = ${p.id}`;
   return p;
 }
+/* one person's finished work, all time: jobs marked done, and for the designer every post he made */
+async function teamHistory(uid: string, p: { id: string; role: string }) {
+  const W = WWCore as any;
+  const jobs = await sql`select id, title, client, brief, refs, due, done_at, updated_at from public.team_jobs
+    where user_id = ${uid} and person_id = ${p.id} and status = 'done' order by coalesce(done_at, updated_at) desc limit 1000`;
+  const posts: any[] = [];
+  if (p.role === "designer") {
+    const docs = await sql`select name, json from public.planner_docs where user_id = ${uid}`;
+    let planner: any = null; const tracks: Record<string, any> = {};
+    for (const d of docs as any[]) { try { const j = JSON.parse(d.json); if (d.name === "main") planner = normaliseState(j); else if (d.name.startsWith("track-")) tracks[d.name.slice(6)] = j; } catch { /* skip */ } }
+    const files = await sql`select id, item_key, post_date, title, name, mime, path, created_at from public.post_files where user_id = ${uid} and uploaded_by = 'designer' order by created_at desc limit 600`;
+    const urls = await signedUrls((files as any[]).slice(0, 300).map((f) => f.path));
+    const byKey: Record<string, any[]> = {};
+    for (const f of files as any[]) (byKey[f.item_key] ??= []).push({ id: f.id, name: f.name, mime: f.mime, url: urls[f.path] || null, at: f.created_at });
+    /* every day that has a post sent to him and then made or scheduled, or a design he uploaded */
+    const days = new Set<string>();
+    for (const m of Object.values(tracks)) for (const [k, v] of Object.entries(m || {})) { const t = v as any; if (t && t.q && (t.m || t.s)) { const d = k.split("@").pop()!; if (/^\d{4}-\d{2}-\d{2}$/.test(d)) days.add(d); } }
+    for (const f of files as any[]) days.add(String(f.post_date instanceof Date ? f.post_date.toISOString() : f.post_date).slice(0, 10));
+    const used = new Set<string>();
+    for (const d of [...days].sort().reverse()) {
+      const items = planner ? (itemsOn(d, planner, "both", null) as any[]) : [];
+      for (const it of items) for (const col of (it.college === "both" ? ["superior", "law"] : [it.college])) {
+        const key = W.postKey(it, col, d), tr = W.postTrack(tracks, it, col, d), old = it.id + "@" + d;
+        const fl = [...(byKey[key] || []), ...(it.college === "both" ? byKey[old] || [] : [])];
+        if (!((tr.q && (tr.m || tr.s)) || fl.length)) continue;
+        used.add(key); used.add(old);
+        posts.push({ key, date: d, title: it.title, college: (COLLEGES as any)[col]?.name ?? "", birthday: it.kind === "birthday", scheduled: !!tr.s, files: fl });
+      }
+    }
+    /* designs for posts that are no longer in the planner */
+    const left: Record<string, any> = {};
+    for (const f of files as any[]) if (!used.has(f.item_key)) {
+      const d = String(f.post_date instanceof Date ? f.post_date.toISOString() : f.post_date).slice(0, 10);
+      (left[f.item_key] ??= { key: f.item_key, date: d, title: f.title || "Post", college: /~law@/.test(f.item_key) ? (COLLEGES as any).law?.name : /~superior@/.test(f.item_key) ? (COLLEGES as any).superior?.name : "", files: [] }).files.push({ id: f.id, name: f.name, mime: f.mime, url: urls[f.path] || null });
+    }
+    posts.push(...Object.values(left));
+    posts.sort((a, b) => b.date.localeCompare(a.date));
+  }
+  const ymd = (x: any) => x ? String(x instanceof Date ? x.toISOString() : x).slice(0, 10) : null;
+  return { jobs: (jobs as any[]).map((j) => ({ id: j.id, title: j.title, client: j.client, brief: j.brief, refs: j.refs, due: ymd(j.due), done: ymd(j.done_at || j.updated_at) })), posts };
+}
 async function team(body: any) {
   const p = await teamPerson(body.key);
   if (!p) return { error: "This link doesn't work any more. Ask for a new one." };
@@ -1005,6 +1046,7 @@ async function team(body: any) {
     }
     return { name: who, role: p.role, role_label: p.role_label || "", today, jobs: (jobs as any[]).map((j) => ({ ...j, due: j.due ? String(j.due instanceof Date ? j.due.toISOString() : j.due).slice(0, 10) : null })), posts };
   }
+  if (body.action === "team_history") return { name: who, role: p.role, today: localParts(await tzOf(uid)).date, ...(await teamHistory(uid, p)) };
   if (body.action === "team_upload" || body.action === "team_saved" || body.action === "team_delete") {
     if (p.role !== "designer") return { error: "Only the designer can upload designs" };
     return await postFileAction(uid, body, p.name || "", body.action.slice(5));
@@ -1113,6 +1155,13 @@ Deno.serve(async (req) => {
       try { const out = await voiceAdd(uid, body.audio, body.mime, body.today, body.now); const arr = (x: any) => Array.isArray(x) ? x.slice(0, 10) : [];
         return json({ transcript: String(out.transcript ?? "").slice(0, 2000), add: arr(out.add ?? out.entries), remove: arr(out.remove), day_off: arr(out.day_off), ideas: arr(out.ideas) }); }
       catch (e: any) { return json({ error: String(e?.message ?? e) }); }
+    }
+    if (body.action === "team_history") {
+      const people = await sql`select id, name, role, role_label from public.team_people where user_id = ${uid} order by sort, created_at`;
+      const want = body.person ? (people as any[]).filter((x) => x.id === String(body.person)) : people as any[];
+      const out = [];
+      for (const p of want) out.push({ person: p.id, ...(await teamHistory(uid, p)) });
+      return json({ people: out });
     }
     if (body.action === "review_now") return json(await writeReview(uid, "on_demand"));
     if (body.action === "caption") {

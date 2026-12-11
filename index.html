@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-07a">
+<meta name="ww-build" content="2026-12-11a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -453,6 +453,13 @@ code.field{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding:9px 1
 .stb.doing{background:var(--warn);border-color:var(--warn);color:#3a2600}
 .stb.done{background:var(--ok);border-color:var(--ok);color:#fff}
 .addjob{font-size:13.5px;font-weight:800;color:var(--brand);text-align:left;padding:4px 2px}
+.hsum{display:flex;gap:8px}.hsum div{flex:1;border:1px solid var(--line);border-radius:14px;padding:8px 10px}.hsum b{display:block;font-size:22px;line-height:1.15}.hsum span{font-size:12px;font-weight:700;color:var(--muted)}
+.hmh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:6px 2px -4px}.hmh b{font-size:15.5px}.hmh span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.hrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:8px 10px 8px 0;overflow:hidden;width:100%;text-align:left}
+.hrow .jb{align-self:stretch;width:5px;border-radius:0 4px 4px 0;flex:0 0 auto}
+.hrow .t{flex:1;min-width:0}.hrow .t b{display:block;font-size:14px;line-height:1.3}
+.hth{flex:0 0 auto;width:42px;height:42px;border-radius:10px;overflow:hidden;background:var(--sunk);display:grid;place-items:center;font-size:16px}.hth img{width:100%;height:100%;object-fit:cover}
+.hfiles{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 4px 15px}.hfiles a{width:84px;height:84px;border-radius:12px;overflow:hidden;background:var(--sunk);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--muted);text-decoration:none;text-align:center;overflow-wrap:anywhere}.hfiles img{width:100%;height:100%;object-fit:cover}
 .donebtn{font-size:12.5px;font-weight:700;color:var(--muted);text-align:left;padding:2px}
 .dotb{width:28px;height:28px;border-radius:50%;border:3px solid transparent}.dotb.on{border-color:var(--ink)}
 .vchoose{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -898,7 +905,7 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
   </section>
 
   <section class="screen hidden" id="sTeam">
-    <div class="head"><div><button class="backb" id="tmBack">‹ Today</button><h1>Team work</h1></div><button class="btn sm" id="tmNew">+ Job</button></div>
+    <div class="head"><div><button class="backb" id="tmBack">‹ Today</button><h1>Team work</h1></div><div style="display:flex;gap:6px"><button class="btn soft sm" id="tmDone">✓ Done</button><button class="btn sm" id="tmNew">+ Job</button></div></div>
     <div class="scroll" id="teamBody"></div>
   </section>
 
@@ -1010,6 +1017,8 @@ const api = window.WW_TEST_API || {
   deleteEvent(id){ return sb.from("events").delete().eq("id",id); },
   teamPeople(){ return sb.from("team_people").select("id,name,role,role_label,color,sort,link_made,last_seen,created_at").order("sort").order("created_at"); },
   teamJobs(){ return sb.from("team_jobs").select("*").or("status.neq.done,done_at.gt.\""+new Date(Date.now()-21*864e5).toISOString()+"\"").order("created_at"); },
+  job(id){ return sb.from("team_jobs").select("*").eq("id",id).single(); },
+  teamHistory(person){ return sb.functions.invoke(WORKER,{body:{action:"team_history", person}}); },
   saveJob(j){ const {id,...v}=j; v.updated_at=new Date().toISOString(); return id ? sb.from("team_jobs").update(v).eq("id",id).select().single() : sb.from("team_jobs").insert(v).select().single(); },
   deleteJob(id){ return sb.from("team_jobs").delete().eq("id",id); },
   savePerson(p){ const {id,...v}=p; return id ? sb.from("team_people").update(v).eq("id",id).select("id,name,role,role_label,color,sort,link_made,last_seen,created_at").single() : sb.from("team_people").insert(v).select("id,name,role,role_label,color,sort,link_made,last_seen,created_at").single(); },
@@ -1138,6 +1147,7 @@ document.querySelectorAll("#nav button[data-tab]").forEach(b=>b.onclick=()=>show
 $("tmBack").onclick=()=>showTab("today");
 $("finBack").onclick=()=>showTab("today");
 $("tmNew").onclick=()=>openJob(null, teamFilter!=="all"?teamFilter:null);
+$("tmDone").onclick=()=>openTeamDone(teamFilter!=="all"?teamFilter:"all");
 $("navAdd").onclick=()=>openAdd(tab==="cal"?calDate:todayStr());
 function showTab(t){
   if (!["today","cal","review","settings","team","fin"].includes(t)) t="today";
@@ -3223,12 +3233,11 @@ async function renderTeam(){
     const cn=teamCounts(p.id);
     return `<div class="tsec"><div class="tph"><span class="av" style="background:${esc(p.color||"var(--brand)")}">${esc((p.name||p.role_label||"?").charAt(0).toUpperCase())}</span>
       <button class="t" data-person="${esc(p.id)}"><b>${p.name?esc(p.name):`<span class="muted">Add name</span>`}</b><span class="small muted">${esc(p.role_label||ROLES.find(r=>r[0]===p.role)?.[1]||"")}${p.last_seen?` · opened ${esc(relDay(p.last_seen.slice(0,10)).toLowerCase())}`:p.link_made?" · link not opened yet":""}</span></button>
-      <button class="btn soft sm" data-plink="${esc(p.id)}">${icon("copy")} Link</button></div>
+      <button class="btn soft sm" data-pdone="${esc(p.id)}">✓ Done</button><button class="btn soft sm" data-plink="${esc(p.id)}">${icon("copy")} Link</button></div>
       <div class="card jlist">${open.map(jobRowHtml).join("")}${ps.filter(x=>x.status!=="done").map(postJobHtml).join("")}
         ${!open.length && !ps.filter(x=>x.status!=="done").length?`<div class="empty">Nothing given to ${esc(p.name||"them")} yet.</div>`:""}
         <button class="addjob" data-newjob="${esc(p.id)}">+ Give ${esc(p.name||"them")} a job</button>
-        ${done.length||ps.some(x=>x.status==="done")?`<button class="donebtn" data-sdone="${esc(p.id)}">${teamShowDone[p.id]?"Hide":"Show"} done (${done.length+ps.filter(x=>x.status==="done").length})</button>`:""}
-        ${teamShowDone[p.id]?done.map(jobRowHtml).join("")+ps.filter(x=>x.status==="done").map(postJobHtml).join(""):""}</div></div>`;
+      </div></div>`;
   };
   const loose=teamJobs.filter(j=>!j.person_id && j.status!=="done");
   body.innerHTML = `
@@ -3251,7 +3260,7 @@ async function renderTeam(){
   body.querySelectorAll("[data-pst]").forEach(b=>b.onclick=async()=>{ const p=postIndex[b.dataset.pst]; if(!p) return; const cur=p.status.made?"done":p.status.sent?"doing":"todo", st=stNext[cur], date=p.key.split("@").pop();
     const r=await api.setPlannerTrack(p.key, date, st==="done"?{q:true,m:true}:st==="doing"?{q:true,m:false}:{q:false,m:false}); if(r?.error) return toast(r.error.message); toast(`${p.title}: ${stLabel[st]}`); reload(); });
   body.querySelectorAll("[data-post]").forEach(b=>b.onclick=()=>openPost(postIndex[b.dataset.post]));
-  body.querySelectorAll("[data-sdone]").forEach(b=>b.onclick=()=>{ teamShowDone[b.dataset.sdone]=!teamShowDone[b.dataset.sdone]; renderTeam(); });
+  body.querySelectorAll("[data-pdone]").forEach(b=>b.onclick=()=>openTeamDone(b.dataset.pdone));
 }
 function openJob(j, personId, pre){
   const isNew=!j; const v=j?{...j}:{title:"", person_id:personId||teamPeople[0]?.id||null, client:null, due:null, priority:"normal", status:"todo", brief:"", refs:"", ...(pre||{})};
@@ -3263,23 +3272,70 @@ function openJob(j, personId, pre){
       <div class="fl"><span class="label">Priority</span><div class="seg3" id="jPri"><button type="button" data-v="normal" class="${v.priority!=="urgent"?"on":""}">Normal</button><button type="button" data-v="urgent" class="${v.priority==="urgent"?"on":""}">Urgent</button></div></div></div>
     <textarea id="jBrief" class="field" rows="4" placeholder="Brief or script: what it should say and look like" maxlength="4000">${esc(v.brief||"")}</textarea>
     <textarea id="jRefs" class="field" rows="2" placeholder="Links: raw footage folder, sample videos" maxlength="2000">${esc(v.refs||"")}</textarea>
-    ${isNew?"":`<div class="fl"><span class="label">Status</span><div class="seg3" id="jSt">${["todo","doing","done"].map(s=>`<button type="button" data-v="${s}" class="${v.status===s?"on":""}">${stLabel[s]}</button>`).join("")}</div></div>`}
+    ${isNew&&v.status!=="done"?"":`<div class="fl"><span class="label">Status</span><div class="seg3" id="jSt">${["todo","doing","done"].map(s=>`<button type="button" data-v="${s}" class="${v.status===s?"on":""}">${stLabel[s]}</button>`).join("")}</div></div>
+    <label class="fl" id="jDoneWrap" ${v.status==="done"?"":"hidden"}><span class="label">Finished on</span><input id="jDoneOn" class="field" type="date" max="${todayStr()}" value="${esc(v.done_at?new Date(v.done_at).toLocaleDateString("en-CA"):todayStr())}"></label>`}
     <div class="actions"><button class="btn" id="jSave">${isNew?"Add job":"Save"}</button>${isNew?`<button class="btn ghost" data-close>Cancel</button>`:`<button class="btn danger" id="jDel">Delete</button>`}</div>`);
   const pick=(id,multi)=>$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{ const on=!b.classList.contains("on")||!multi; $(id).querySelectorAll("button").forEach(x=>{ x.classList.remove("on"); x.style.cssText=""; }); if(on){ b.classList.add("on"); if(id==="jFor"){ const c=clientOf(b.dataset.v); b.style.cssText=`background:${c[2]};border-color:${c[2]};color:#fff`; } } });
-  pick("jWho",true); pick("jFor",true); pick("jPri"); if($("jSt")) pick("jSt");
+  pick("jWho",true); pick("jFor",true); pick("jPri"); if($("jSt")) { pick("jSt"); $("jSt").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ $("jDoneWrap").hidden=b.dataset.v!=="done"; })); }
   $("jTitle").focus();
   $("jSave").onclick=async()=>{
     const title=$("jTitle").value.trim(); if(!title) return toast("Give the job a name");
     const st=$("jSt")?.querySelector(".on")?.dataset.v||v.status;
     const row={title, person_id:$("jWho").querySelector(".on")?.dataset.v||null, client:$("jFor").querySelector(".on")?.dataset.v||null, due:$("jDue").value||null,
       priority:$("jPri").querySelector(".on")?.dataset.v||"normal", brief:$("jBrief").value.trim()||null, refs:$("jRefs").value.trim()||null, status:st,
-      done_at: st==="done" ? (v.done_at||new Date().toISOString()) : null};
+      done_at: st!=="done" ? null : (()=>{ const on=$("jDoneOn")?.value; if(!on) return v.done_at||new Date().toISOString();
+        if (v.done_at && new Date(v.done_at).toLocaleDateString("en-CA")===on) return v.done_at;
+        return on===todayStr() ? new Date().toISOString() : new Date(on+"T12:00:00").toISOString(); })()};
     const r=await api.saveJob(isNew?row:{id:j.id,...row}); if(r.error) return toast(r.error.message);
     if (isNew && pre?.waId) { await api.waAssigned(pre.waId, r.data.id); waItems=waItems.filter(x=>x.id!==pre.waId); }
-    closeSheet(); toast(isNew?(pre?.waId?"Sent to "+personName(teamPeople.find(p=>p.id===row.person_id)):"Job added"):"Saved"); await loadTeam(); renderTeam(); if(tab==="today") renderToday();
+    closeSheet(); toast(isNew?(pre?.waId?"Sent to "+personName(teamPeople.find(p=>p.id===row.person_id)):st==="done"?"Added to their done work":"Job added"):"Saved"); await loadTeam(); renderTeam(); if(tab==="today") renderToday();
+    if (pre?.after) pre.after();
   };
   if ($("jDel")) $("jDel").onclick=async()=>{ const b=$("jDel"); if(!b.dataset.armed){ b.dataset.armed=1; b.textContent="Tap again to delete"; return; }
-    const r=await api.deleteJob(j.id); if(r.error) return toast(r.error.message); closeSheet(); toast("Deleted"); await loadTeam(); renderTeam(); };
+    const r=await api.deleteJob(j.id); if(r.error) return toast(r.error.message); closeSheet(); toast("Deleted"); await loadTeam(); renderTeam(); if (pre?.after) pre.after(); };
+}
+/* ---------- Team: everything each person has finished ---------- */
+let teamHist=null;
+async function openTeamDone(who){
+  let sel=who||"all", openRow={};
+  /* redraw inside the open sheet (keeps the scroll), or open it */
+  const put=html=>{ const sh=document.querySelector("#sheetRoot .sheet.hd"); if (sh) { sh.innerHTML=`<div class="grab"></div>${html}`; sh.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet); } else { sheet(html); document.querySelector("#sheetRoot .sheet")?.classList.add("hd"); } };
+  const draw=()=>{
+    const people=teamPeople.slice().sort((a,b)=>a.sort-b.sort||a.created_at.localeCompare(b.created_at));
+    const chips=`<div class="vchoose" id="hdWho"><button type="button" class="chipb ${sel==="all"?"on":""}" data-v="all">Everyone</button>${people.map(p=>`<button type="button" class="chipb ${sel===p.id?"on":""}" data-v="${esc(p.id)}">${esc(personName(p))}</button>`).join("")}</div>`;
+    if (!teamHist) return put(`<h2>Done work</h2>${chips}<div class="small muted">Loading…</div>`), wire();
+    const list=[];
+    for (const h of teamHist) if (sel==="all" || h.person===sel) {
+      const p=teamPeople.find(x=>x.id===h.person), pc=p?.color||"var(--faint)";
+      (h.jobs||[]).forEach(j=>list.push({k:"j"+j.id, kind:"job", j, date:j.done||j.due||"", title:j.title, who:personName(p), color:clientOf(j.client)?.[2]||pc, sub:[clientOf(j.client)?.[1], "finished "+fmtDay(j.done||j.due,{day:"numeric",month:"short"})]}));
+      (h.posts||[]).forEach(x=>list.push({k:"p"+x.key, kind:"post", x, date:x.date, title:x.title+" post", who:personName(p), color:/law/i.test(x.college||"")?"#8c1d2f":"#0b8a84", sub:[x.college?(/law/i.test(x.college)?"AILC":"Superior"):"", "post for "+fmtDay(x.date,{day:"numeric",month:"short"}), x.scheduled?"posted":""]}));
+    }
+    list.sort((a,b)=>b.date.localeCompare(a.date));
+    const nP=list.filter(x=>x.kind==="post").length, nJ=list.length-nP, ym=todayStr().slice(0,7), nM=list.filter(x=>x.date.startsWith(ym)).length;
+    const months={}; list.forEach(x=>(months[x.date.slice(0,7)||"Earlier"] ??= []).push(x));
+    const row=x=>{ const img=x.kind==="post" && (x.x.files||[]).find(f=>f.url && /^image\//.test(f.mime||""));
+      return `<button class="hrow" data-hk="${esc(x.k)}"><i class="jb" style="background:${esc(x.color)}"></i><span class="t"><b>${esc(x.title)}</b><span class="small muted">${esc([sel==="all"?x.who:"", ...x.sub].filter(Boolean).join(" · "))}</span></span>
+        ${x.kind==="post"?`<span class="hth">${img?`<img src="${esc(img.url)}" alt="" loading="lazy">`:(x.x.files||[]).length?"📎":"✓"}</span>`:`<span class="stb done">Done</span>`}</button>
+        ${openRow[x.k]&&x.kind==="post"?`<div class="hfiles">${(x.x.files||[]).map(f=>`<a href="${esc(f.url||"#")}" target="_blank" rel="noopener">${f.url&&/^image\//.test(f.mime||"")?`<img src="${esc(f.url)}" alt="" loading="lazy">`:esc(f.name)}</a>`).join("")||`<span class="small muted">Marked made. No file uploaded.</span>`}</div>`:""}`; };
+    put(`<h2>Done work</h2>${chips}
+      <div class="hsum">${nP?`<div><b>${nP}</b><span>${nP===1?"post":"posts"} made</span></div>`:""}<div><b>${nJ}</b><span>${nJ===1?"task":"tasks"} done</span></div><div><b>${nM}</b><span>this month</span></div></div>
+      <button class="addjob" id="hdAdd">+ Add past work${sel!=="all"?` for ${esc(personName(teamPeople.find(p=>p.id===sel)))}`:""}</button>
+      ${list.length?Object.keys(months).sort().reverse().map(m=>{ const xs=months[m], p=xs.filter(x=>x.kind==="post").length, j=xs.length-p;
+        return `<div class="hmh"><b>${esc(m==="Earlier"?m:new Date(m+"-15T12:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}))}</b><span>${[p?`${p} post${p>1?"s":""}`:"", j?`${j} task${j>1?"s":""}`:""].filter(Boolean).join(" · ")}</span></div>
+          <div class="jlist">${xs.map(row).join("")}</div>`; }).join(""):`<div class="empty">Nothing finished yet.</div>`}
+      <button class="btn ghost" data-close>Close</button>`);
+    wire(list);
+  };
+  const reloadHist=async()=>{ try { const {data,error}=await api.teamHistory(); if(!error && data?.people) teamHist=data.people; else toast(error?.message||data?.error||"Couldn't load the done work"); } catch(e){ toast(e.message); } if (document.querySelector("#sheetRoot .sheet.hd")) draw(); };
+  const wire=(list=[])=>{
+    $("hdWho")?.querySelectorAll("button").forEach(b=>b.onclick=()=>{ sel=b.dataset.v; draw(); });
+    if ($("hdAdd")) $("hdAdd").onclick=()=>openJob(null, sel!=="all"?sel:null, {status:"done", after:()=>{ teamHist=null; openTeamDone(sel); }});
+    document.querySelectorAll("[data-hk]").forEach(b=>b.onclick=async()=>{ const x=list.find(y=>y.k===b.dataset.hk); if(!x) return;
+      if (x.kind==="post") { openRow[x.k]=!openRow[x.k]; draw(); return; }
+      const r=await api.job(x.j.id); if(r.error) return toast(r.error.message); openJob(r.data, null, {after:()=>{ teamHist=null; openTeamDone(sel); }}); });
+  };
+  draw();
+  reloadHist();
 }
 const TEAM_COLORS=["#3157e8","#8c1d2f","#0b8a84","#b7791f","#7c3aed","#ea580c","#475569"];
 function openPerson(p){
