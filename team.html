@@ -117,6 +117,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const key = new URLSearchParams(location.hash.slice(1)).get("k") || "";
 const CLIENTS = {ailc:["AILC","#8c1d2f"], superior:["Superior","#008183"], ceo:["CEO brand","#b7791f"], chamber:["Chamber","#475569"], tariq:["Tariq Studio","#111827"], other:["Other","#7c3aed"]};
 const ST = {todo:"To do", doing:"Doing", done:"Done"};
+const postT = t => /\bpost$/i.test(t||"") ? t : (t||"A")+" post";
 let data = null, open = {}, inited = false, view = "todo", hist = null;
 
 async function call(body){
@@ -137,7 +138,7 @@ function all(){
   const jobs=(data.jobs||[]).map(j=>({id:"j"+j.id, job:j.id, title:j.title, client:j.client, due:j.due, urgent:j.priority==="urgent", status:j.status, brief:j.brief, refs:j.refs}));
   const posts=(data.posts||[]).map(p=>{
     const cl=/law/i.test(p.college||"")?"ailc":"superior";
-    return {id:"p"+p.key, post:p, title:p.title+" post", client:cl, due:p.date, urgent:p.size==="major", status:p.status,
+    return {id:"p"+p.key, post:p, title:postT(p.title), client:cl, due:p.date, urgent:p.size==="major", status:p.status,
       brief:`Social media post for ${cl==="ailc"?"Allama Iqbal Law College (AILC)":"Superior College Sargodha"}${p.birthday?" (birthday)":""}. Upload the finished design here.`};
   });
   const o={doing:0,todo:0,done:1};
@@ -189,7 +190,7 @@ function histList(){
   const jobs=(hist.jobs||[]).map(j=>({id:"j"+j.id, job:j.id, kind:"job", title:j.title, client:j.client, date:j.done||j.due, brief:j.brief, refs:j.refs,
     sub:"Finished "+shortDay(j.done||j.due)}));
   const posts=(hist.posts||[]).map(p=>{ const cl=/law/i.test(p.college||"")?"ailc":p.college?"superior":null;
-    return {id:"p"+p.key, kind:"post", post:p, title:p.title+" post", client:cl, date:p.date, sub:"Post for "+shortDay(p.date)+(p.scheduled?" · posted":"")}; });
+    return {id:"p"+p.key, kind:"post", post:p, title:postT(p.title), client:cl, date:p.date, sub:"Post for "+shortDay(p.date)+(p.scheduled?" · posted":"")}; });
   return jobs.concat(posts).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
 function plural(n, w){ return `${n} ${w}${n===1?"":"s"}`; }
