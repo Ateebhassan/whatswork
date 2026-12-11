@@ -1125,7 +1125,8 @@ Deno.serve(async (req) => {
       catch (e: any) { return json({ ok: false, message: String(e?.message ?? e) }); }
     }
     if (typeof body.action === "string" && body.action.startsWith("designer_")) return json(await designer(body));
-    if (typeof body.action === "string" && body.action.startsWith("team_")) return json(await team(body));
+    /* team links carry a key; the owner's app asks for history while signed in, handled below */
+    if (typeof body.action === "string" && body.action.startsWith("team_") && !(body.action === "team_history" && !body.key)) return json(await team(body));
 
     if (secret && secret === c.worker_secret) {
       if (body.action === "cron") return json(await cron());

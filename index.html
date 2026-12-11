@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-12a">
+<meta name="ww-build" content="2026-12-12b">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -3259,7 +3259,8 @@ function postJobHtml(x){
 }
 /* previous work: finished before today, newest first */
 let teamPrevOpen={}, teamPrevRow={}, teamThumbs={}, teamThumbAsked={};
-async function loadTeamHist(){ try { const {data,error}=await api.teamHistory(); if(!error && data?.people) teamHist=data.people; else toast(error?.message||data?.error||"Couldn't load previous work"); } catch(e){ toast(e.message); } if (tab==="team") renderTeam(); }
+let teamHistErr=null;
+async function loadTeamHist(){ teamHistErr=null; try { const {data,error}=await api.teamHistory(); if(!error && data?.people) teamHist=data.people; else teamHistErr=data?.error||error?.message||"error"; } catch(e){ teamHistErr=e.message||"error"; } if (tab==="team") renderTeam(); }
 function prevItems(pid){ const h=teamHist?.find(x=>x.person===pid); if(!h) return null; const t=todayStr();
   return (h.jobs||[]).map(j=>({k:"j"+j.id, kind:"job", j, date:j.done||j.due||"", title:j.title, color:clientOf(j.client)?.[2], sub:[clientOf(j.client)?.[1], "finished "+fmtDay(j.done||j.due,{day:"numeric",month:"short"})]}))
     .concat((h.posts||[]).filter(x=>x.date<t).map(x=>({k:"p"+x.key, kind:"post", x, date:x.date, title:/\bpost$/i.test(x.title||"")?x.title:x.title+" post", color:/law/i.test(x.college||"")?"#8c1d2f":"#0b8a84", sub:[x.college?(/law/i.test(x.college)?"AILC":"Superior"):"", fmtDay(x.date,{weekday:"short",day:"numeric",month:"short"}), x.scheduled?"posted":""]})))
@@ -3267,7 +3268,7 @@ function prevItems(pid){ const h=teamHist?.find(x=>x.person===pid); if(!h) retur
 function prevCount(pid){ const l=prevItems(pid); return l?l.length:null; }
 function prevRowsHtml(p){
   const list=prevItems(p.id);
-  if (!list) return `<div class="small muted" style="padding:4px 2px">Loading previous work…</div>`;
+  if (!list) return teamHistErr ? `<button class="addjob" data-prevretry="1">Couldn't load previous work. Tap to try again.</button>` : `<div class="small muted" style="padding:4px 2px">Loading previous work…</div>`;
   let last="";
   return `<div class="prevlist">${list.map(x=>{ const m=x.date.slice(0,7), lab=m!==last?`<div class="tmon">${esc(new Date(m+"-15T12:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}))}</div>`:""; last=m;
       const fl=x.kind==="post"?(x.x.files||[]):[], img=fl.find(f=>f.url&&/^image\//.test(f.mime||"")), key=p.id+"|"+x.k;
@@ -3324,6 +3325,7 @@ async function renderTeam(){
   body.querySelectorAll("[data-hk]").forEach(b=>b.onclick=async()=>{ const [pid,k]=b.dataset.hk.split("|"); const h=teamHist?.find(x=>x.person===pid);
     if (k[0]==="p") { teamPrevRow[b.dataset.hk]=!teamPrevRow[b.dataset.hk]; return renderTeam(); }
     const r=await api.job(k.slice(1)); if(r.error) return toast(r.error.message); openJob(r.data, null, {after:loadTeamHist}); });
+  body.querySelectorAll("[data-prevretry]").forEach(b=>b.onclick=()=>{ teamHistErr=null; renderTeam(); loadTeamHist(); });
   body.querySelectorAll("[data-addpast]").forEach(b=>b.onclick=()=>openJob(null, b.dataset.addpast, {status:"done", after:loadTeamHist}));
   /* design thumbnails for the posts in the list */
   const need=[...new Set(Object.values(postIndex).flatMap(p=>files(p).filter(f=>/^image\//.test(f.mime||"") && !teamThumbs[f.path]).map(f=>f.path)))].filter(x=>!teamThumbAsked[x]);
