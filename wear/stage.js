@@ -43,6 +43,8 @@ function shadowTexture() {
 const SLOTS = {
   hat:   { y: 2.18, s: 0.36, z: 0.1, x: 0.55 },
   main:  { y: 1.6, s: 0.8, z: 0.0 },
+  tall:  { y: 1.08, s: 1.12, z: 0.0 },
+  long:  { y: 0.5, s: 0.8, z: 0.08 },
   inner: { y: 1.45, s: 0.56, z: -0.35, x: -0.78 },
   scarf: { y: 1.95, s: 0.4, z: 0.05, x: -0.7 },
   bottom:{ y: 0.52, s: 0.74, z: 0.08 },
@@ -56,11 +58,19 @@ function layout(items) {
   const top = items.find(i => i.category === "top" || i.category === "sports");
   const vest = items.find(i => /waistcoat/i.test(i.subtype || ""));
   const out = [];
-  const main = outer || eastern || formal || top;
-  if (main) out.push([main, "main"]);
-  const inner = [top, eastern, formal, vest].find(i => i && i !== main);
-  if (inner) out.push([inner, "inner"]);
-  const bottom = by("bottom")[0]; if (bottom) out.push([bottom, "bottom"]);
+  const bottom = by("bottom")[0];
+  if (eastern && !bottom) {
+    // shalwar kameez: one long piece. With a jacket, the jacket sits on top and the kameez below it; alone, it fills the body
+    if (outer) { out.push([outer, "main"]); out.push([eastern, "long"]); }
+    else out.push([eastern, "tall"]);
+    if (vest) out.push([vest, "inner"]);
+  } else {
+    const main = outer || eastern || formal || top;
+    if (main) out.push([main, "main"]);
+    const inner = [top, eastern, formal, vest].find(i => i && i !== main);
+    if (inner) out.push([inner, "inner"]);
+    if (bottom) out.push([bottom, "bottom"]);
+  }
   const shoes = by("shoes")[0]; if (shoes) out.push([shoes, "shoes"]);
   const socks = by("socks")[0]; if (socks) out.push([socks, "socks"]);
   const scarf = by("scarf")[0]; if (scarf) out.push([scarf, "scarf"]);
