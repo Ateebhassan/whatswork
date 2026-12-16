@@ -121,6 +121,11 @@ details.gem summary{list-style:none;display:flex;flex-direction:column;gap:2px;c
 .steps{margin:10px 0 0;padding-left:18px;color:var(--muted)} .steps li{margin:5px 0} .steps b{color:var(--ink)}
 /* haircut */
 .hc{display:flex;gap:14px;align-items:center} .ringc{position:relative;width:70px;height:70px;flex:none} .ringc b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-size:22px}
+.nlist{margin-top:12px;display:grid;gap:8px}
+.note{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:13.5px}
+.note small{display:block;color:var(--muted);font-size:11.5px;margin-top:3px}.note small.rep{color:var(--ok)}
+.ns{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:12px;background:rgba(79,209,151,.18);color:var(--ok)}.ns.wait{background:rgba(243,199,123,.15)}
+.note.done{opacity:.8}
 .taste{white-space:pre-wrap;font-size:13.5px;color:#e6ddd4}
 /* settings */
 .avbox{position:relative;height:330px;margin:-6px -16px 6px;border-radius:0 0 20px 20px;overflow:hidden}
@@ -229,6 +234,7 @@ const rel = s => { const t=today(); if(s===t) return "Today"; if(s===addDays(t,1
 function hash(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0)/4294967295; }
 
 /* ---------- state ---------- */
+let notes = [];
 let sb, me, items=[], saved={}, prefs={}, events=[], cals={}, trips=[], shop=[], wx={}, wxNow=null, urls={}, plan={}, seeds={};
 let tab = store.get("tab","today"), planView = store.get("planView","week"), closetCat = "all", aiBusy = false, gapsInfo = store.get("gapsInfo", null);
 const PREF_DEFAULTS = { avatar:{}, me_photo_path:null, taste:"", likes:{}, haircut_every:21, last_haircut:null, haircut_style:null, repeat_gap:7, friday_eastern:true };
@@ -257,7 +263,7 @@ $("lGo").onclick = async () => {
 /* ---------- data ---------- */
 async function loadAll(){
   const t = today();
-  const [it, ou, pr, ev, ca, tr, sh] = await Promise.all([
+  const [it, ou, pr, ev, ca, tr, sh, nt] = await Promise.all([
     sb.from("wear_items").select("*").neq("status","retired").order("created_at"),
     sb.from("wear_outfits").select("*").gte("date", addDays(t,-90)),
     sb.from("wear_prefs").select("*").maybeSingle(),
@@ -265,10 +271,11 @@ async function loadAll(){
     sb.from("calendars").select("id,name,visible"),
     sb.from("wear_trips").select("*").gte("end_date", addDays(t,-30)).order("start_date"),
     sb.from("wear_shopping").select("*").neq("status","dismissed").order("created_at",{ascending:false}),
+    sb.from("wear_notes").select("*").order("created_at",{ascending:false}).limit(15),
   ]);
   items = it.data || []; saved = Object.fromEntries((ou.data||[]).map(o=>[o.date,o]));
   prefs = { ...PREF_DEFAULTS, ...(pr.data||{}) }; events = ev.data || []; cals = Object.fromEntries((ca.data||[]).map(c=>[c.id,c]));
-  trips = tr.data || []; shop = sh.data || [];
+  trips = tr.data || []; shop = sh.data || []; notes = nt.data || [];
   await signUrls();
 }
 async function signUrls(){
@@ -720,9 +727,20 @@ function todayHtml(){
   <button class="linkbtn rise" id="gemSelf">🎨 Make it in Gemini myself</button>
   <div class="cta rise"><button class="btn ghost" id="openWeek">📅 Week</button><button class="btn ghost" id="openMonth">🗓 Month</button></div>
   ${haircutHtml()}
+  ${notesHtml()}
   ${prefs.taste?`<div class="glass rise"><h3>🧠 Your taste, so far</h3><div class="taste">${esc(prefs.taste)}</div></div>`:`<p class="small muted rise" style="text-align:center;margin:20px 14px">Rate outfits 👍 / 👎 and swap pieces you don't like. I learn your taste and plan better.</p>`}`;
 }
 
+function notesHtml(){
+  const open = notes.filter(n=>n.status==="new"), done = notes.filter(n=>n.status!=="new").slice(0,3);
+  return `<div class="glass rise notes"><h3>💬 Tell WhatsWear</h3>
+    <p class="small muted" style="margin:-4px 0 10px">Anything about your clothes, plans or style, like “the teal bomber is only for extreme winter” or “trip to Naran 10–14 Jan”. Claude reads these and makes the changes. The AI follows them when it plans.</p>
+    <textarea class="field" id="noteText" rows="3" placeholder="Write a note…"></textarea>
+    <div class="acts"><button class="btn glow" id="noteSend">Send</button></div>
+    ${open.length?`<div class="nlist">${open.map(n=>`<div class="note"><span class="ns wait">⏳</span><span class="grow">${esc(n.text)}<small>${fmt(n.created_at.slice(0,10),{day:"numeric",month:"short"})} · waiting for Claude</small></span><button class="ring sm" data-delnote="${n.id}" aria-label="Delete note">✕</button></div>`).join("")}</div>`:""}
+    ${done.length?`<div class="nlist">${done.map(n=>`<div class="note done"><span class="ns">✓</span><span class="grow">${esc(n.text)}${n.reply?`<small class="rep">${esc(n.reply)}</small>`:""}</span></div>`).join("")}</div>`:""}
+  </div>`;
+}
 function haircutHtml(){
   const h = haircutInfo();
   if(h.unknown) return `<div class="glass rise"><h3>💈 Haircut</h3><p class="small muted" style="margin:0 0 10px">When was your last haircut? I'll remind you every ${h.every} days and before big events.</p><div class="row"><input type="date" class="field" id="hcDate" max="${today()}" value="${today()}"><button class="btn" id="hcSet">Save</button></div></div>`;
@@ -795,6 +813,7 @@ function wire(){
     if(ds.cat){ closetCat = ds.cat; return render(); }
     if(ds.item) return openItem(ds.item);
     if(ds.panel) return openPanel(ds.panel);
+    if(ds.delnote){ await sb.from("wear_notes").delete().eq("id", ds.delnote); notes = notes.filter(n=>n.id!==ds.delnote); return render(); }
     if(ds.av){ const av = { ...avatarOf(), [ds.av]: ds.v }; prefs.avatar = av; render(); clearTimeout(wire._t); wire._t = setTimeout(()=>savePrefs({ avatar: av }), 600); return; }
   };
   const on = (id, f) => { if($(id)) $(id).onclick = f; };
@@ -803,6 +822,11 @@ function wire(){
   on("hcSet", () => setHaircut($("hcDate").value));
   on("hcDone", () => setHaircut(today()));
   on("tryOn", () => tryOn());
+  on("noteSend", async () => { const t = $("noteText").value.trim(); if(!t) return;
+    $("noteSend").disabled = true;
+    const { data, error } = await sb.from("wear_notes").insert({ user_id:me.id, text:t.slice(0,1000) }).select().single();
+    if(error){ $("noteSend").disabled = false; return toast(error.message); }
+    notes.unshift(data); toast("Noted ✓ Claude will take care of it"); render(); });
   on("gemSelf", async () => { const d = viewDate || today(); if(!saved[d]) await saveOutfit(d, {}); geminiFallback(d, null, true); });
   on("openWeek", openWeek); on("openMonth", () => { monthOff = 0; openMonth(); });
   on("addRenders", () => $("renderPick").click());

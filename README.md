@@ -54,3 +54,15 @@ Sister app at https://ateebhassan.github.io/whatswork/wear/ (same sign-in, same 
 - `wear/avatar.js` is the 3D stage (three.js): a mannequin built from shapes with the owner's skin tone, hair, beard and build (`wear_prefs.avatar`), dressed in shells textured with fabric cut from the item photos.
 - Try-on: `tryon` asks Gemini's image models for a picture of the owner (`wear_prefs.me_photo_path`) in the day's outfit and saves it as `wear_outfits.look_path`; if the API key can't make images, the app hands the photos and prompt to the Gemini app instead and lets him upload the result. `match` pairs a 3D render he made in Gemini with the right closet item (`wear_items.orig_path` keeps the first photo).
 - Learning: 👍/👎 and swaps change each item's `score` straight away; every 3 ratings the AI rewrites `wear_prefs.taste`, which every plan reads.
+
+### For Claude: acting on WhatsWear notes
+
+Ateeb writes notes in the "Tell WhatsWear" box on Today; they land in `public.wear_notes` with `status = 'new'`. When he asks you to run them (or on a catch-up), read the new notes and make the change they describe with the Supabase connector, for example:
+
+- "X is only for extreme winter" → raise that item's `warmth` to 5 in `wear_items` (and add a line to `wear_prefs.taste`).
+- "Don't wear X with Y", "I love X" → add a short `- ` line to `wear_prefs.taste`; nudge `wear_items.score`.
+- "Trip to P from D1 to D2" → insert into `wear_trips` (place, start_date, end_date, purpose); he taps "Make my packing list" in the app.
+- "X is at the dhobi / gone / sold" → `status = 'dhobi'` or `'retired'`.
+- Anything that changes coming days → delete the future `wear_outfits` rows with `source = 'auto'` or `'ai'` for those dates so the app plans them again.
+
+Then set `status = 'done'`, `done_at = now()` and a one-line `reply` saying what changed (shown under the note). Use `'skipped'` with a reply if it can't be done. The app's AI planner already reads every note as an instruction.

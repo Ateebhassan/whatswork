@@ -118,7 +118,13 @@ async function wardrobe(uid: string, cleanOnly = true) {
 }
 async function prefs(uid: string) {
   const [p] = await sql`select * from public.wear_prefs where user_id = ${uid}`;
-  return p || { taste: "", repeat_gap: 7, friday_eastern: true };
+  const out: any = p || { taste: "", repeat_gap: 7, friday_eastern: true };
+  try {
+    const ns = await sql`select text, created_at from public.wear_notes where user_id = ${uid} and status <> 'skipped' order by created_at desc limit 25`;
+    const lines = (ns as any[]).map((n) => `- (${String(n.created_at instanceof Date ? n.created_at.toISOString() : n.created_at).slice(0, 10)}) ${n.text}`).join("\n");
+    if (lines) out.taste = `${out.taste || ""}\n\nAteeb's own notes (follow these strictly, newest wins):\n${lines}`;
+  } catch { /* notes table may not exist */ }
+  return out;
 }
 async function history(uid: string, back: Record<string, string>, names: Record<string, string>) {
   const rows = await sql`select date, occasion, item_ids, rating, feedback, status from public.wear_outfits where user_id = ${uid}
@@ -172,8 +178,9 @@ async function learn(uid: string) {
   const w = await wardrobe(uid, false);
   const names: Record<string, string> = Object.fromEntries(w.items.map((i: any) => [i.id, i.name]));
   const hist = await history(uid, w.back, names);
-  if (!hist) return { taste: (await prefs(uid)).taste || "" };
-  const p = await prefs(uid);
+  const [p0] = await sql`select taste from public.wear_prefs where user_id = ${uid}`;
+  const p: any = p0 || { taste: "" };
+  if (!hist) return { taste: p.taste || "" };
   const out = await ask(st, LEARN_SYSTEM, `Old profile:\n${p.taste || "(empty)"}\n\nWardrobe:\n${w.text}\n\nRated / changed / worn outfits (newest first):\n${hist}`, [], 0.3);
   const taste = String(out.taste || "").slice(0, 3000);
   const likes = { loved: (out.loved || []).slice(0, 20), avoid: (out.avoid || []).slice(0, 20) };
