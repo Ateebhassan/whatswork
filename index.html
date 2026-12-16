@@ -1433,6 +1433,7 @@ function renderToday(){
     </div>
     ${lifeTodayHtml(t,list)}
     ${waHtml()}
+    <div id="wearCard">${wearCache.html}</div>
     <div class="sec"><h2>Coming up</h2></div>
     <div class="seg wide4" id="upSeg">${[["today","Today"],["week","This week"],["next","Next week"],["month","This month"]].map(([k,l])=>`<button data-r="${k}" class="${upRange===k?"on":""}">${l}</button>`).join("")}</div>
     <div class="card ${upRange==="today"?"nxlist":""}">${upHtml || `<div class="empty">Nothing planned${upRange==="today"?" for the rest of today":""}.</div>`}</div>
@@ -1458,13 +1459,48 @@ function renderToday(){
   if (life.finance?.holdings?.some(isLive)) finLoadPrices().then(ok=>{ if(ok && tab==="today") renderToday(); });
   $("upSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ upRange=b.dataset.r; store.set("upRange",upRange); renderToday(); });
   $("tWeek").onclick=()=>showTab("review");
-  wireLifeToday(); wireSuggest(); wireWa(); loadHeadlines();
+  wireLifeToday(); wireSuggest(); wireWa(); loadHeadlines(); loadWearCard();
   $("tPosts").onclick=()=>$("postsSec").scrollIntoView({behavior:"smooth",block:"start"});
   $("postSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ postRange=b.dataset.r; store.set("postRange",postRange); renderToday(); requestAnimationFrame(()=>$("postsSec")?.scrollIntoView({block:"start"})); });
   const goMonth=n=>{ postMonth = n===0 ? null : ymShift(curPostMonth(t), n); renderToday(); requestAnimationFrame(()=>$("postsSec")?.scrollIntoView({block:"start"})); };
   if ($("pmPrev")) $("pmPrev").onclick=()=>goMonth(-1);
   if ($("pmNext")) $("pmNext").onclick=()=>goMonth(1);
   if ($("pmNow")) $("pmNow").onclick=()=>goMonth(0);
+}
+
+/* ---------- WHATSWEAR (today's outfit + haircut, from the WhatsWear app in /wear/) ---------- */
+let wearCache = { html:"", at:0 };
+async function loadWearCard(){
+  if (!sb || Date.now()-wearCache.at < 5*60e3) return;
+  wearCache.at = Date.now();
+  try {
+    const t = todayStr();
+    const [o, p] = await Promise.all([
+      sb.from("wear_outfits").select("item_ids,occasion,reason,source").eq("date",t).maybeSingle(),
+      sb.from("wear_prefs").select("last_haircut,haircut_every").maybeSingle(),
+    ]);
+    if (o.error && /wear_outfits/.test(o.error.message||"")) return;
+    let its = [];
+    if (o.data?.item_ids?.length) {
+      const r = await sb.from("wear_items").select("id,name,category,photo_path").in("id", o.data.item_ids);
+      its = r.data || [];
+      const paths = its.map(i=>i.photo_path).filter(Boolean);
+      if (paths.length) { const s = await sb.storage.from("wardrobe").createSignedUrls(paths, 3600*6); const m = Object.fromEntries((s.data||[]).map(x=>[x.path,x.signedUrl])); its.forEach(i=>i.url=m[i.photo_path]); }
+      const ord = ["eastern","formal","top","sports","outerwear","bottom","shoes","scarf","socks","accessory","other"];
+      its.sort((a,b)=>ord.indexOf(a.category)-ord.indexOf(b.category));
+    }
+    let hc = "";
+    if (p.data?.last_haircut) {
+      const left = W.dnum(W.addDays(p.data.last_haircut, p.data.haircut_every||21)) - W.dnum(t);
+      if (left <= 3) hc = `<div class="small" style="margin-top:8px;font-weight:700;color:${left<=0?"var(--bad)":"var(--warn-ink)"}">💈 ${left<=0?"Haircut due":left===1?"Haircut due tomorrow":`Haircut due in ${left} days`}</div>`;
+    }
+    const html = (its.length || hc) ? `<a class="card" href="wear/" style="display:block;text-decoration:none;color:inherit">
+      <div class="line"><h3 style="margin:0">👕 Today's outfit</h3><span class="small muted">WhatsWear ›</span></div>
+      ${its.length ? `<div style="display:flex;gap:6px;margin-top:10px;overflow:hidden">${its.slice(0,6).map(i=>`<span style="width:52px;height:52px;flex:none;border-radius:10px;background:var(--sunk);overflow:hidden;display:grid;place-items:center">${i.url?`<img src="${esc(i.url)}" alt="" style="width:100%;height:100%;object-fit:contain">`:"👕"}</span>`).join("")}</div>
+      <div class="small muted" style="margin-top:6px">${esc(its.map(i=>i.name).join(" · "))}</div>` : `<div class="small muted" style="margin-top:6px">Open WhatsWear to plan today's outfit.</div>`}${hc}</a>` : "";
+    wearCache.html = html;
+    if ($("wearCard")) $("wearCard").innerHTML = html;
+  } catch {}
 }
 
 /* ---------- CALENDAR ---------- */

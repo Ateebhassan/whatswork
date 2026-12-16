@@ -13,7 +13,7 @@ A personal life planner: separate calendars, a 24-hour day view, clashes, post b
 | The same two files bundled for the background worker | `core.mjs` (made by `build-worker-core.sh`) |
 | Designer portal (link with a key, no account) | `designer.html` |
 | Background worker: 9 am / 8 pm briefings, Sunday review, quick add with AI, sleep from the iPhone Shortcut | `supabase/functions/whatswork-worker/index.ts` |
-| Database setup, in order | `schema.sql`, `schema-v2.sql`, `schema-v3-planner.sql`, `schema-v4-calendars.sql`, `schema-v5-health-reviews.sql`, `schema-v6-designer-notify.sql`, `schema-v7-team.sql`, `schema-v8-whatsapp.sql`, `schema-v9-whatsapp-jobs.sql`, `schema-v10-captions.sql` |
+| Database setup, in order | `schema.sql`, `schema-v2.sql`, `schema-v3-planner.sql`, `schema-v4-calendars.sql`, `schema-v5-health-reviews.sql`, `schema-v6-designer-notify.sql`, `schema-v7-team.sql`, `schema-v8-whatsapp.sql`, `schema-v9-whatsapp-jobs.sql`, `schema-v10-captions.sql`, `schema-v11-wardrobe.sql` |
 
 Data lives in the Supabase project "WhatsWork". Every table has row level security: each person only sees their own rows.
 
@@ -44,3 +44,11 @@ Work items can also carry `job_role` (`designer`/`editor`), `job_title`, `job_br
 ## Captions
 
 When a design is uploaded (designer link, Team link, or the app; the 5-minute run picks up any missed), the worker sends it to the saved AI (Gemini reads the image) with the house style for each college and saves a ready-to-paste caption in `public.post_captions`. `**header**` comes back as Unicode bold so it shows bold on Facebook; emojis are stripped. Posts show the first line with Copy caption; the post sheet has the full text (editable), Redo and Rewrite with a note.
+
+## WhatsWear (wardrobe)
+
+Sister app at https://ateebhassan.github.io/whatswork/wear/ (same sign-in, same Supabase project). Photos go to the private `wardrobe` bucket; tables are `wear_items`, `wear_outfits`, `wear_prefs`, `wear_haircuts`, `wear_trips`, `wear_shopping`.
+
+- The outfit engine in `wear/index.html` plans every day of the next year instantly from the clothes, the WhatsWork calendar (big days, Fridays, Eid, trips) and Sargodha's weather (16-day forecast, then monthly averages). The next 7 days are saved to `wear_outfits` so WhatsWork's Today card can show today's outfit.
+- `supabase/functions/whatswear-ai` (deployed as a loader pinned to a commit, like the worker) uses the saved AI key: `tag` (reads a photo), `plan` (next 7 days, once a day), `learn` (rewrites the taste profile from ratings and swaps), `trip` (packing list from the trip's weather), `gaps` (what to buy).
+- Learning: 👍/👎 and swaps change each item's `score` straight away; every 3 ratings the AI rewrites `wear_prefs.taste`, which every plan reads.
