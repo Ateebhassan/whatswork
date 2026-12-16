@@ -67,6 +67,7 @@ nav button.on{background:var(--grad);color:#1a0f0a;box-shadow:0 6px 22px rgba(24
 .meta{display:flex;gap:6px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;background:var(--glass);border:1px solid var(--stroke);font-size:12.5px;font-weight:700;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .pill.gold{color:var(--gold);border-color:rgba(243,199,123,.35)}
+.linkbtn{display:block;width:100%;text-align:center;font-weight:800;font-size:13.5px;color:var(--gold);padding:4px 0 2px}
 .back{font-weight:800;font-size:13px;color:var(--gold);padding:6px 2px}
 /* glass cards */
 .glass{position:relative;background:var(--glass);border:1px solid var(--stroke);border-radius:24px;padding:16px;margin:12px 0;backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 30px rgba(0,0,0,.25)}
@@ -716,6 +717,7 @@ function todayHtml(){
     <button class="btn big ${s?.status==="worn"?"soft":"glow"}" data-wore="${d}">${s?.status==="worn"?"✓ Worn":"✓ Wore it"}</button>
     <button class="btn big ghost" id="tryOn">✨ See it on me</button>
   </div>
+  <button class="linkbtn rise" id="gemSelf">🎨 Make it in Gemini myself</button>
   <div class="cta rise"><button class="btn ghost" id="openWeek">📅 Week</button><button class="btn ghost" id="openMonth">🗓 Month</button></div>
   ${haircutHtml()}
   ${prefs.taste?`<div class="glass rise"><h3>🧠 Your taste, so far</h3><div class="taste">${esc(prefs.taste)}</div></div>`:`<p class="small muted rise" style="text-align:center;margin:20px 14px">Rate outfits 👍 / 👎 and swap pieces you don't like. I learn your taste and plan better.</p>`}`;
@@ -801,6 +803,7 @@ function wire(){
   on("hcSet", () => setHaircut($("hcDate").value));
   on("hcDone", () => setHaircut(today()));
   on("tryOn", () => tryOn());
+  on("gemSelf", async () => { const d = viewDate || today(); if(!saved[d]) await saveOutfit(d, {}); geminiFallback(d, null, true); });
   on("openWeek", openWeek); on("openMonth", () => { monthOff = 0; openMonth(); });
   on("addRenders", () => $("renderPick").click());
   on("copyRender", () => copy(RENDER_PROMPT, "Prompt copied 📋"));
@@ -889,7 +892,7 @@ function openItem(id){
     <label class="toggle"><span><b>⭐ Save for big days</b><span class="small muted">Only for events, Eid, weddings</span></span><input type="checkbox" id="iSpec" ${it.is_special?"checked":""}></label>
     <label class="toggle"><span><b>🧺 At the dhobi</b><span class="small muted">Left out of the next few days</span></span><input type="checkbox" id="iDhobi" ${it.status==="dhobi"?"checked":""}></label>
     <p class="small muted">Worn ${it.times_worn||0} times${it.last_worn?`, last on ${fmt(it.last_worn,{day:"numeric",month:"short"})}`:""}${it.notes?`<br>💡 ${esc(it.notes)}`:""}</p>
-    <div class="glass inner"><b>🪄 3D render</b><div class="acts"><button class="btn sm glow" id="iGem">Send to Gemini</button><button class="btn sm ghost" id="iRep">Upload render</button>${it.orig_path?`<button class="btn sm ghost" id="iOrig">Use original photo</button>`:""}</div></div>
+    <div class="glass inner"><b>🪄 3D render</b><div class="acts"><button class="btn sm glow" id="iDown">⬇️ Download photo</button><button class="btn sm ghost" id="iCopyP">📋 Copy prompt</button><button class="btn sm ghost" id="iGem">📤 Share to Gemini</button><button class="btn sm ghost" id="iRep">Upload render</button>${it.orig_path?`<button class="btn sm ghost" id="iOrig">Use original photo</button>`:""}</div></div>
     <div class="acts"><button class="btn glow" id="iSave">Save</button><button class="btn ghost" id="iRetag">✨ Re-tag</button><button class="btn ghost danger" id="iDel">Delete</button></div>`, el => {
     $("iForm").oninput = e => $("fV").textContent = e.target.value; $("iWarm").oninput = e => $("wV").textContent = e.target.value;
     $("iSave").onclick = async () => {
@@ -902,6 +905,8 @@ function openItem(id){
     };
     $("iRetag").onclick = async () => { closeSheet(); await tagQueue([id]); };
     $("iGem").onclick = () => shareToGemini([it], RENDER_PROMPT);
+    $("iDown").onclick = () => downloadPhotos([it], false);
+    $("iCopyP").onclick = () => copy(RENDER_PROMPT, "Prompt copied 📋");
     $("iRep").onclick = () => { replaceFor = id; $("renderPick").removeAttribute("multiple"); $("renderPick").click(); };
     if($("iOrig")) $("iOrig").onclick = async () => { await sb.from("wear_items").update({ photo_path:it.orig_path, orig_path:null }).eq("id",id); it.photo_path=it.orig_path; it.orig_path=null; await signUrls(); closeSheet(); render(); };
     $("iDel").onclick = async () => { if(!confirm(`Delete ${it.name}?`)) return;
@@ -970,19 +975,31 @@ async function tryOn(){
     busy?.classList.add("hidden"); geminiFallback(d, r.error);
   }catch(e){ busy?.classList.add("hidden"); geminiFallback(d, e.message); }
 }
-function geminiFallback(d, why){
+function geminiFallback(d, why, self=false){
   const its = (plan[d]?.item_ids||[]).map(byId).filter(Boolean), hasMe = !!prefs.me_photo_path;
   const pr = tryonPrompt(its, hasMe);
   sheet(`<h2>✨ Make it in your Gemini app</h2>
-    <p class="small muted" style="margin:0 0 10px">Google didn't allow pictures on your API key${why?` (${esc(String(why).slice(0,90))})`:""}. Your Gemini Pro app can make it instead:</p>
-    <ol class="small steps"><li>Tap <b>Send to Gemini</b>. It shares ${hasMe?"your photo and ":""}the ${its.length} clothes photos. Pick the Gemini app.</li><li>Paste the prompt (already copied). Choose <b>Create image</b>, send.</li><li>Save the picture, come back, tap <b>Upload the picture</b>.</li></ol>
+    <p class="small muted" style="margin:0 0 10px">${self?"Make a real picture of you in this outfit with your Gemini Pro app:":`Google didn't allow pictures on your API key${why?` (${esc(String(why).slice(0,90))})`:""}. Your Gemini Pro app can make it instead:`}</p>
+    <ol class="small steps"><li>Tap <b>Download</b> to save ${hasMe?"your photo and ":""}the ${its.length} clothes photos, then <b>Copy prompt</b>.</li><li>In Gemini: <b>Create image</b>, attach the photos${hasMe?" (your photo first)":""}, paste the prompt, send.</li><li>Save Gemini's picture, come back, tap <b>Upload the picture</b>.</li></ol>
     ${hasMe?"":`<p class="small" style="color:var(--gold)">Tip: add your own photo in Settings so it looks like you.</p>`}
-    <div class="acts"><button class="btn glow" id="gShare">📤 Send to Gemini</button><button class="btn ghost" id="gCopy">📋 Copy prompt</button></div>
+    <div class="acts"><button class="btn glow" id="gDown">⬇️ Download ${its.length+(hasMe?1:0)} photos</button><button class="btn ghost" id="gCopy">📋 Copy prompt</button></div>
+    <div class="acts"><button class="btn ghost sm" id="gShare">📤 Or share straight to Gemini</button></div>
     <div class="acts"><button class="btn soft wide" id="gUp">⬆️ Upload the picture</button></div>`, () => {
     $("gShare").onclick = () => shareToGemini(its, pr, hasMe);
+    $("gDown").onclick = () => downloadPhotos(its, hasMe);
     $("gCopy").onclick = () => copy(pr, "Prompt copied 📋");
     $("gUp").onclick = () => { lookFor = d; $("lookPick").click(); };
   });
+}
+async function downloadPhotos(its, withMe){
+  const list = []; if(withMe && prefs.me_photo_path && urls[prefs.me_photo_path]) list.push(["1-me", urls[prefs.me_photo_path]]);
+  its.forEach((i,n)=>{ if(imgOf(i)) list.push([`${list.length+1}-${(i.name||"item").replace(/[^a-z0-9]+/gi,"-").toLowerCase()}`, imgOf(i)]); });
+  if(!list.length) return toast("No photos to download");
+  toast(`Downloading ${list.length} photo${list.length>1?"s":""}…`);
+  for(const [name,u] of list){
+    try{ const b = await (await fetch(u)).blob(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${name}.jpg`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); await new Promise(r=>setTimeout(r, 600)); }
+    catch{ window.open(u, "_blank"); }
+  }
 }
 async function shareToGemini(its, text, withMe=false){
   copy(text, "Prompt copied. Paste it in Gemini 📋");
