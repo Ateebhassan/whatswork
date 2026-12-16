@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-17a">
+<meta name="ww-build" content="2026-12-17b">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -110,6 +110,9 @@ select.field{appearance:none;-webkit-appearance:none}
 .prow .t span{font-size:12px;color:var(--muted)}
 .tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
 .tag .sw{width:8px;height:8px;border-radius:50%}
+.pbtns{display:grid;grid-template-columns:auto auto;gap:5px 6px;flex:0 0 auto}
+.pasg{grid-column:1/-1;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px dashed var(--line);color:var(--brand);white-space:nowrap;text-align:center}
+.pasg.on{border-style:solid;border-color:transparent;background:color-mix(in srgb,var(--brand) 12%,transparent)}
 .st{font-size:11.5px;font-weight:800;padding:5px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .st.on{background:var(--ok-soft);border-color:transparent;color:var(--ok)}
 .st.half{background:color-mix(in srgb,var(--warn) 22%,transparent);border-color:transparent;color:var(--warn-ink)}
@@ -1218,9 +1221,10 @@ function monthPostsHtml(t, list0){
 function postRowHtml(p){
   const st=p.status;
   return `<div class="prow"><span class="sw" style="background:${postColor(p)};border-radius:50%"></span>
-    <button class="t" data-post="${esc(p.id)}" style="text-align:left"><b>${esc(p.title)}</b><span>${esc(p.calNames)}${st.made&&!st.scheduled?" · <b class='schedme'>made, schedule it</b>":st.sent?" · with "+esc(designerName()):""}${files(p).length?` · 📎 ${files(p).length} design${files(p).length>1?"s":""}`:""}</span></button>
-    <button class="st ${st.made?"on":""}" data-pk="${esc(p.id)}" data-f="made">Made</button>
-    <button class="st ${st.scheduled?"on":""}" data-pk="${esc(p.id)}" data-f="scheduled">Scheduled</button></div>${capLineHtml(p)}`;
+    <button class="t" data-post="${esc(p.id)}" style="text-align:left"><b>${esc(p.title)}</b><span>${esc(p.calNames)}${st.made&&!st.scheduled?" · <b class='schedme'>made, schedule it</b>":""}${files(p).length?` · 📎 ${files(p).length} design${files(p).length>1?"s":""}`:""}</span></button>
+    <div class="pbtns"><button class="st ${st.made?"on":""}" data-pk="${esc(p.id)}" data-f="made">Made</button>
+    <button class="st ${st.scheduled?"on":""}" data-pk="${esc(p.id)}" data-f="scheduled">Scheduled</button>
+    ${p.source==="planner" && !st.scheduled ? `<button class="pasg ${st.sent?"on":""}" data-pk="${esc(p.id)}" data-f="sent">${st.sent?`✓ With ${esc(designerName())}`:`🎨 Assign to ${esc(designerName())}`}</button>`:""}</div></div>${capLineHtml(p)}`;
 }
 /* captions: written by the worker from the uploaded design, copied in one tap */
 const capOf = p => captions[p.key] || (p.shared ? captions[oldKey(p.key)] : null) || null;
