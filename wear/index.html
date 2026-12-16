@@ -343,10 +343,11 @@ function occasionFor(d){
   if(eid) return { label: eid.replace(/^holiday:\s*/i,""), style:"eastern", formal:4, big:true, events:titles };
   if(big) return { label: big.title, style: fri ? "eastern" : "formal", formal:4, big:true, events:titles };
   if(fri) return { label:"Jummah", style:"eastern", formal:3, big:false, events:titles };
-  if(evs.some(e=>e.kind==="meeting")) return { label: evs.find(e=>e.kind==="meeting").title, style:"western", formal:3, big:false, events:titles };
+  const uni = evs.some(e=>e.kind==="university"), work = evs.some(e=>["work","call"].includes(e.kind)), meet = evs.some(e=>e.kind==="meeting");
+  if(meet) return { label: uni ? "Classes + meeting" : "Meeting day", style:"western", formal:3, big:false, events:titles };
   const hol = titles.find(t=>/holiday/i.test(t));
   if(hol) return { label: hol.replace(/^holiday:\s*/i,""), style:"western", formal:1, big:false, events:titles };
-  if(evs.some(e=>["university","work","call"].includes(e.kind))) return { label: evs.find(e=>["university","work","call"].includes(e.kind)).title, style:"western", formal:2, big:false, events:titles };
+  if(uni || work) return { label: uni && work ? "Classes + college work" : uni ? (/exam|paper|viva/i.test(titles.join(" ")) ? "Exam day" : "University classes") : "College work", style:"western", formal:2, big:false, events:titles };
   return { label: wday(d)===0 ? "Sunday · easy day" : "Regular day", style:"western", formal:2, big:false, events:titles };
 }
 
@@ -701,7 +702,7 @@ function todayHtml(){
   ${d!==today()?`<button class="back rise" id="backToday">← Back to today</button>`:""}
   <section class="hero rise">
     <div class="eyebrow">${rel(d).toUpperCase()} · ${fmt(d,{weekday:"short",day:"numeric",month:"short"}).toUpperCase()}</div>
-    <h1 class="occ ${occ.big?"big":""}">${occ.big?"⭐ ":""}${esc(o?.occasion||occ.label)}</h1>
+    <h1 class="occ ${occ.big?"big":""}">${occ.big?"⭐ ":""}${esc(occ.label)}</h1>
     <div class="meta"><span class="pill">${WX_ICON(w.code)} ${Math.round(w.tmax)}° / ${Math.round(w.tmin)}° ${feel}</span>${w.place?`<span class="pill">📍 ${esc(w.place)}</span>`:""}<span class="pill gold">${src}</span></div>
   </section>
   ${aiBusy?`<div class="glass row rise"><span class="spin"></span><span class="small">AI is planning your week…</span></div>`:""}
