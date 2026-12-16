@@ -104,6 +104,7 @@ nav button.on{background:var(--grad);color:#1a0f0a;box-shadow:0 6px 22px rgba(24
 .plate{position:relative;display:block;aspect-ratio:1;border-radius:18px;overflow:hidden;background:linear-gradient(160deg,#f7f1ea,#e4d8cb);box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 #fff}
 .plate::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at var(--gx,30%) var(--gy,20%),rgba(255,255,255,.55),transparent 45%);mix-blend-mode:soft-light;pointer-events:none}
 .plate img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;transform:translateZ(20px)}
+.plate.cut img{mix-blend-mode:normal;object-fit:contain;padding:8%;filter:drop-shadow(0 10px 12px rgba(60,35,20,.28))}
 .plate .noimg{display:grid;place-items:center;height:100%;font-size:30px}
 .plate.mini{width:44px;height:44px;flex:none;border-radius:11px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 .plate.cal{border-radius:0;box-shadow:none;flex:1;aspect-ratio:auto;min-height:0}
@@ -128,9 +129,6 @@ details.gem summary{list-style:none;display:flex;flex-direction:column;gap:2px;c
 .note.done{opacity:.8}
 .taste{white-space:pre-wrap;font-size:13.5px;color:#e6ddd4}
 /* settings */
-.avbox{position:relative;height:330px;margin:-6px -16px 6px;border-radius:0 0 20px 20px;overflow:hidden}
-.avbox::before{content:"";position:absolute;inset:0;background:radial-gradient(55% 55% at 50% 60%,rgba(127,178,255,.18),transparent 70%)}
-#avSlot{position:absolute;inset:0}
 .sw{width:38px;height:38px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);transition:.2s} .sw.on{border-color:var(--gold);transform:scale(1.1);box-shadow:0 0 0 3px rgba(243,199,123,.25)}
 .mephoto{width:64px;height:84px;object-fit:cover;border-radius:14px;flex:none}
 .list{padding:6px} .lrow{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border-radius:16px;text-align:left;font-size:18px;color:var(--muted)} .lrow b{display:block;font-size:15px;color:var(--ink)} .lrow .small{display:block;font-size:12.5px}
@@ -279,7 +277,7 @@ async function loadAll(){
   await signUrls();
 }
 async function signUrls(){
-  const paths = [...new Set([...items.map(i=>i.photo_path), ...Object.values(saved).map(o=>o.look_path), prefs.me_photo_path].filter(p=>p && !urls[p]))];
+  const paths = [...new Set([...items.map(i=>i.photo_path), ...items.map(i=>i.cut_path), ...Object.values(saved).map(o=>o.look_path), prefs.me_photo_path].filter(p=>p && !urls[p]))];
   for(let i=0;i<paths.length;i+=100){
     const { data } = await sb.storage.from("wardrobe").createSignedUrls(paths.slice(i,i+100), 60*60*12);
     (data||[]).forEach(d=>{ if(d.signedUrl) urls[d.path]=d.signedUrl; });
@@ -287,6 +285,8 @@ async function signUrls(){
 }
 const byId = id => items.find(i=>i.id===id);
 const imgOf = it => it && it.photo_path && urls[it.photo_path] ? urls[it.photo_path] : "";
+const isCut = it => !!(it && it.cut_path && !it.cut_off && urls[it.cut_path]);
+const dispOf = it => isCut(it) ? urls[it.cut_path] : imgOf(it);
 function phHtml(it, lbl=false, cls=""){
   if(!it) return `<div class="ph ${cls}"><div class="noimg">❔</div></div>`;
   const u = imgOf(it);
@@ -554,7 +554,7 @@ $("filePick").onchange = async e => {
     }catch(err){ toast("Upload failed: "+(err.message||err)); }
   }
   render();
-  if(newIds.length){ toast(`${newIds.length} added. The AI is tagging them…`); await tagQueue(newIds); }
+  if(newIds.length){ toast(`${newIds.length} added. The AI is tagging them…`); await tagQueue(newIds); cutMany(newIds, true); }
 };
 async function shrink(file, max=1000){
   const bmp = await createImageBitmap(file).catch(async () => { const img = new Image(); img.src = URL.createObjectURL(file); await img.decode(); return img; });
@@ -654,13 +654,13 @@ const avatarOf = () => ({ ...AV_DEFAULT, ...(prefs.avatar||{}) });
 
 async function ensureStage(){
   if(stage) return stage;
-  if(!stageLoading) stageLoading = import("./avatar.js").then(m => { window.AV = m; stage = m.createStage(stageEl); return stage; }).catch(e => { stageEl.innerHTML = `<div class="stage-err">3D couldn't load on this device.</div>`; console.error(e); return null; });
+  if(!stageLoading) stageLoading = import("./stage.js").then(m => { stage = m.createStage(stageEl); stage.onPick(it => openSwap(viewDate || today(), it.id)); return stage; }).catch(e => { stageEl.innerHTML = `<div class="stage-err">3D couldn't load on this device.</div>`; console.error(e); return null; });
   return stageLoading;
 }
-function itemsWithUrls(ids){ return ids.map(byId).filter(Boolean).map(i=>({ ...i, _url: imgOf(i) })); }
+function itemsWithUrls(ids){ return ids.map(byId).filter(Boolean).map(i=>({ ...i, _url: dispOf(i), _cut: isCut(i), _label: CATS[i.category]||"" })); }
 async function showOnStage(d){
   const s = await ensureStage(); if(!s) return;
-  const o = plan[d]; s.setOutfit(itemsWithUrls(o?.item_ids||[]), avatarOf());
+  const o = plan[d]; s.setOutfit(itemsWithUrls(o?.item_ids||[]));
 }
 function mountStage(slotId){ const slot = $(slotId); if(slot && stageEl.parentNode !== slot) slot.appendChild(stageEl); }
 
@@ -673,7 +673,6 @@ function render(){
   if(!same) m.querySelectorAll(".rise").forEach((e,i)=>e.style.setProperty("--d", (i*55)+"ms")); else m.querySelectorAll(".rise").forEach(e=>e.classList.add("now"));
   wire(); if(same) m.scrollTop = top; m._tab = tab;
   if(tab==="today"){ mountStage("stageSlot"); if(items.length) showOnStage(viewDate||today()); }
-  if(tab==="settings"){ mountStage("avSlot"); showOnStage(today()); }
   tiltCards(m);
   if(panel) refreshPanel();
 }
@@ -685,7 +684,7 @@ function tiltCards(root){
     c.onpointerleave = () => { c.style.transform=""; };
   });
 }
-const plate = (it, cls="") => `<span class="plate ${cls}">${imgOf(it)?`<img src="${esc(imgOf(it))}" alt="" loading="lazy">`:`<b class="noimg">${CAT_ICON[it?.category]||"👕"}</b>`}</span>`;
+const plate = (it, cls="") => `<span class="plate ${cls} ${isCut(it)?"cut":""}">${dispOf(it)?`<img src="${esc(dispOf(it))}" alt="" loading="lazy">`:`<b class="noimg">${CAT_ICON[it?.category]||"👕"}</b>`}</span>`;
 const ORDER = ["eastern","formal","top","sports","outerwear","bottom","shoes","scarf","socks","accessory","other"];
 
 function todayHtml(){
@@ -716,7 +715,7 @@ function todayHtml(){
       <button class="ring ${s?.rating===-1?"down":""}" data-rate="-1" data-d="${d}" aria-label="Dislike">👎</button>
       <button class="ring" data-replan="${d}" aria-label="Another outfit">↻</button>
     </div>
-    <div class="hint">drag to spin</div>
+    <div class="hint">drag to look around · tap a card to swap</div>
     <div id="stageBusy" class="stage-busy hidden"><span class="spin"></span><b>Dressing you up…</b></div>
   </div>
   <div class="pieces rise">${its.map((it,i)=>`<button class="piece tilt" data-swap="${it.id}" data-d="${d}" style="--i:${i}">${plate(it)}<span class="pn">${esc(it.name)}</span><span class="pc">${CAT_ICON[it.category]} ${esc(CATS[it.category])}</span></button>`).join("")}</div>
@@ -759,6 +758,7 @@ function closetHtml(){
   return `<section class="hero rise"><div class="eyebrow">YOUR CLOSET</div><h1 class="occ">${items.length} pieces</h1>
     <div class="meta"><span class="pill">🪄 ${renders} in 3D</span><span class="pill">${Object.keys(counts).length} types</span></div></section>
     <div class="cta rise"><button class="btn big glow" data-add="1">📸 Add photos</button><button class="btn big ghost" id="addRenders">🪄 Add 3D renders</button></div>
+    ${items.some(i=>!i.cut_path && !cutTried.has(i.id))?`<button class="linkbtn rise" id="cutAll">✂️ Cut out backgrounds (${items.filter(i=>!i.cut_path && !cutTried.has(i.id)).length} pieces)</button>`:""}
     <div id="upProg" class="rise"></div>
     <details class="glass rise gem"><summary><b>🪄 Make 3D renders with your Gemini Pro</b><span class="small muted">tap to see how</span></summary>
       <ol class="small steps"><li>Open any item below, tap <b>Send to Gemini</b>. It shares the photo and copies the prompt.</li><li>In the Gemini app, choose <b>Create image</b> (Nano Banana Pro), paste the prompt, send.</li><li>Save the picture. When you have a few, tap <b>Add 3D renders</b> above and pick them all. I match each one to the right item.</li></ol>
@@ -768,19 +768,10 @@ function closetHtml(){
 }
 
 function settingsHtml(){
-  const av = avatarOf(), A = window.AV;
   const sw = (list, key, cur) => list.map(([n,c])=>`<button class="sw ${cur===c?"on":""}" data-av="${key}" data-v="${c}" title="${n}" style="background:${c}"></button>`).join("");
   const ch = (list, key, cur) => list.map(([v,n])=>`<button class="chip ${cur===v?"on":""}" data-av="${key}" data-v="${v}">${n}</button>`).join("");
   const me = prefs.me_photo_path && urls[prefs.me_photo_path];
   return `<section class="hero rise"><div class="eyebrow">SETTINGS</div><h1 class="occ">You</h1></section>
-  <div class="glass rise"><h3>🧍 Your mannequin</h3>
-    <div class="avbox"><div id="avSlot"></div></div>
-    ${A?`<label class="f">Skin tone</label><div class="row wrap">${sw(A.SKINS,"skin",av.skin)}</div>
-    <label class="f">Hair</label><div class="chips">${ch(A.HAIRS,"hair",av.hair)}</div>
-    <label class="f">Hair colour</label><div class="row wrap">${sw(A.HAIRCOLS,"hairColor",av.hairColor)}</div>
-    <label class="f">Beard</label><div class="chips">${ch(A.BEARDS,"beard",av.beard)}</div>
-    <label class="f">Build</label><div class="chips">${ch(A.BUILDS,"build",av.build)}</div>`:`<div class="small muted"><span class="spin"></span> Loading 3D…</div>`}
-  </div>
   <div class="glass rise"><h3>📸 Your photo for "See it on me"</h3>
     <div class="row">${me?`<img class="mephoto" src="${esc(me)}" alt="">`:""}<p class="small muted grow" style="margin:0">One clear full-body photo, standing straight, good light. Only used to make try-on pictures.</p></div>
     <div class="acts"><button class="btn sm soft" id="mePick">${me?"Change photo":"Add my photo"}</button></div></div>
@@ -831,6 +822,7 @@ function wire(){
   on("gemSelf", async () => { const d = viewDate || today(); if(!saved[d]) await saveOutfit(d, {}); geminiFallback(d, null, true); });
   on("openWeek", openWeek); on("openMonth", () => { monthOff = 0; openMonth(); });
   on("addRenders", () => $("renderPick").click());
+  on("cutAll", () => cutMany(items.filter(i=>!i.cut_path && !cutTried.has(i.id)).map(i=>i.id)));
   on("copyRender", () => copy(RENDER_PROMPT, "Prompt copied 📋"));
   on("mePick", () => $("mePickInput").click());
   on("sSave", async () => {
@@ -842,7 +834,6 @@ function wire(){
   });
   on("sLearn", async () => { $("sLearn").innerHTML = `<span class="spin"></span>`; await maybeLearn(true); render(); });
   on("sOut", async () => { await sb.auth.signOut(); location.reload(); });
-  if(tab==="settings" && !window.AV) ensureStage().then(()=>{ if(tab==="settings") render(); });
 }
 function copy(t, msg){ (navigator.clipboard?.writeText(t) || Promise.reject()).then(()=>toast(msg)).catch(()=>{ prompt("Copy this:", t); }); }
 
@@ -916,6 +907,7 @@ function openItem(id){
       <div><label class="f">Warm <b id="wV">${it.warmth}</b>/5</label><input type="range" min="1" max="5" id="iWarm" value="${it.warmth}"></div></div>
     <label class="toggle"><span><b>⭐ Save for big days</b><span class="small muted">Only for events, Eid, weddings</span></span><input type="checkbox" id="iSpec" ${it.is_special?"checked":""}></label>
     <label class="toggle"><span><b>🧺 At the dhobi</b><span class="small muted">Left out of the next few days</span></span><input type="checkbox" id="iDhobi" ${it.status==="dhobi"?"checked":""}></label>
+    ${it.cut_path?`<label class="toggle"><span><b>✂️ Cut-out background</b><span class="small muted">Turn off if the cut looks wrong</span></span><input type="checkbox" id="iCut" ${it.cut_off?"":"checked"}></label>`:`<div class="acts" style="margin-top:4px"><button class="btn sm ghost" id="iCutNow">✂️ Cut out background</button></div>`}
     <p class="small muted">Worn ${it.times_worn||0} times${it.last_worn?`, last on ${fmt(it.last_worn,{day:"numeric",month:"short"})}`:""}${it.notes?`<br>💡 ${esc(it.notes)}`:""}</p>
     <div class="glass inner"><b>🪄 3D render</b><div class="acts"><button class="btn sm glow" id="iDown">⬇️ Download photo</button><button class="btn sm ghost" id="iCopyP">📋 Copy prompt</button><button class="btn sm ghost" id="iGem">📤 Share to Gemini</button><button class="btn sm ghost" id="iRep">Upload render</button>${it.orig_path?`<button class="btn sm ghost" id="iOrig">Use original photo</button>`:""}</div></div>
     <div class="acts"><button class="btn glow" id="iSave">Save</button><button class="btn ghost" id="iRetag">✨ Re-tag</button><button class="btn ghost danger" id="iDel">Delete</button></div>`, el => {
@@ -929,6 +921,8 @@ function openItem(id){
       Object.assign(it, p); closeSheet(); rebuild(); render(); toast("Saved ✓");
     };
     $("iRetag").onclick = async () => { closeSheet(); await tagQueue([id]); };
+    if($("iCut")) $("iCut").onchange = async e => { it.cut_off = !e.target.checked; await sb.from("wear_items").update({ cut_off:it.cut_off }).eq("id",id); rebuild(); render(); };
+    if($("iCutNow")) $("iCutNow").onclick = async () => { closeSheet(); cutTried.delete(id); await cutMany([id], true); };
     $("iGem").onclick = () => shareToGemini([it], RENDER_PROMPT);
     $("iDown").onclick = () => downloadPhotos([it], false);
     $("iCopyP").onclick = () => copy(RENDER_PROMPT, "Prompt copied 📋");
@@ -1043,7 +1037,7 @@ $("renderPick").onchange = async e => {
   const files = [...e.target.files]; e.target.value = ""; $("renderPick").setAttribute("multiple",""); if(!files.length) return;
   const target = replaceFor; replaceFor = null;
   if(target){ closeSheet(); const it = byId(target); const path = await uploadImg(files[0], "r"); if(!path) return;
-    await sb.from("wear_items").update({ photo_path:path, orig_path:it.orig_path||it.photo_path }).eq("id",target); it.orig_path = it.orig_path||it.photo_path; it.photo_path = path; toast("3D render added 🪄"); rebuild(); return render(); }
+    await sb.from("wear_items").update({ photo_path:path, orig_path:it.orig_path||it.photo_path }).eq("id",target); it.orig_path = it.orig_path||it.photo_path; it.photo_path = path; it.cut_path = null; toast("3D render added 🪄"); rebuild(); render(); return cutMany([target], true); }
   if(tab!=="closet"){ tab="closet"; render(); }
   const res = [];
   for(let i=0;i<files.length;i++){
@@ -1054,7 +1048,9 @@ $("renderPick").onchange = async e => {
     if(r.id && r.sure >= 60){ const it = byId(r.id); if(it){ await sb.from("wear_items").update({ photo_path:path, orig_path:it.orig_path||it.photo_path }).eq("id",it.id); it.orig_path = it.orig_path||it.photo_path; it.photo_path = path; } }
   }
   if($("upProg")) $("upProg").innerHTML = "";
+  res.filter(r=>r.id && r.sure>=60).forEach(r=>{ const it=byId(r.id); if(it) it.cut_path = null; });
   rebuild(); render();
+  cutMany(res.filter(r=>r.id && r.sure>=60).map(r=>r.id), true);
   const unmatched = res.filter(r=>!(r.id && r.sure>=60));
   sheet(`<h2>🪄 Renders added</h2><p class="small muted">${res.length-unmatched.length} matched automatically${unmatched.length?`, ${unmatched.length} need you to pick the item`:""}.</p>
     ${res.filter(r=>r.id && r.sure>=60).map(r=>`<div class="check">${plate({ photo_path:r.path, category:"top" },"mini")}<span class="grow small">→ <b>${esc(byId(r.id)?.name||"")}</b></span></div>`).join("")}
@@ -1062,14 +1058,70 @@ $("renderPick").onchange = async e => {
     <div class="acts"><button class="btn glow wide" id="umSave">Done</button></div>`, () => {
     $("umSave").onclick = async () => {
       for(const sel of document.querySelectorAll("[data-um]")){ if(!sel.value) continue; const r = unmatched[+sel.dataset.um], it = byId(sel.value);
-        await sb.from("wear_items").update({ photo_path:r.path, orig_path:it.orig_path||it.photo_path }).eq("id",it.id); it.orig_path = it.orig_path||it.photo_path; it.photo_path = r.path; }
-      closeSheet(); rebuild(); render();
+        await sb.from("wear_items").update({ photo_path:r.path, orig_path:it.orig_path||it.photo_path, cut_path:null }).eq("id",it.id); it.orig_path = it.orig_path||it.photo_path; it.photo_path = r.path; it.cut_path = null; cutTried.delete(it.id); }
+      closeSheet(); rebuild(); render(); cutMany(items.filter(i=>!i.cut_path && !cutTried.has(i.id) && i.orig_path).map(i=>i.id), true);
     };
   });
 };
 $("mePickInput").onchange = async e => { const f = e.target.files[0]; e.target.value=""; if(!f) return; toast("Uploading…"); const path = await uploadImg(f, "me", 1400); if(!path) return; await savePrefs({ me_photo_path:path }); toast("Photo saved ✓"); render(); };
 $("lookPick").onchange = async e => { const f = e.target.files[0]; e.target.value=""; if(!f || !lookFor) return; const d = lookFor; lookFor = null; closeSheet(); const path = await uploadImg(f, "looks", 1400); if(!path) return;
   await saveOutfit(d, { look_path:path }); stageMode = "photo"; toast("Looking good ✨"); render(); };
+/* ---------- background cut-out (plain backgrounds only, done on the phone) ---------- */
+const cutTried = new Set(store.get("cutTried", []));
+async function cutout(url){
+  const img = await new Promise(res=>{ const i=new Image(); i.crossOrigin="anonymous"; i.onload=()=>res(i); i.onerror=()=>res(null); i.src=url; });
+  if(!img) return null;
+  const sc = Math.min(1, 900/Math.max(img.width,img.height)), W = Math.round(img.width*sc), H = Math.round(img.height*sc);
+  const c = document.createElement("canvas"); c.width=W; c.height=H; const x = c.getContext("2d",{ willReadFrequently:true }); x.drawImage(img,0,0,W,H);
+  let d; try{ d = x.getImageData(0,0,W,H); }catch{ return null; }
+  const px = d.data, N = W*H;
+  const samp = []; const add = (X,Y) => { const i=(Y*W+X)*4; samp.push([px[i],px[i+1],px[i+2]]); };
+  for(let X=0; X<W; X+=4){ add(X,1); add(X,H-2); } for(let Y=0; Y<H; Y+=4){ add(1,Y); add(W-2,Y); }
+  const med = k => { const a = samp.map(v=>v[k]).sort((p,q)=>p-q); return a[a.length>>1]; };
+  const br = med(0), bg = med(1), bb = med(2);
+  const dist = i => Math.hypot(px[i]-br, px[i+1]-bg, px[i+2]-bb);
+  const spread = samp.reduce((s,v)=>s+Math.hypot(v[0]-br,v[1]-bg,v[2]-bb),0)/samp.length;
+  if(spread > 24) return null;                       // busy background: leave the photo as it is
+  const T = 26 + spread*1.3;
+  const mask = new Uint8Array(N), q = new Int32Array(N); let qh=0, qt=0;
+  const seed = p => { if(!mask[p] && dist(p*4) < T){ mask[p]=1; q[qt++]=p; } };
+  for(let X=0; X<W; X++){ seed(X); seed((H-1)*W+X); } for(let Y=0; Y<H; Y++){ seed(Y*W); seed(Y*W+W-1); }
+  while(qh<qt){ const p=q[qh++], X=p%W; if(X>0) seed(p-1); if(X<W-1) seed(p+1); if(p>=W) seed(p-W); if(p<N-W) seed(p+W); }
+  const fg = N - qt; if(fg < N*0.04 || fg > N*0.93) return null;
+  const alpha = new Uint8ClampedArray(N);
+  for(let p=0;p<N;p++){ if(mask[p]) continue; const X=p%W;
+    const edge = (X>0&&mask[p-1])||(X<W-1&&mask[p+1])||(p>=W&&mask[p-W])||(p<N-W&&mask[p+W]);
+    alpha[p] = edge ? Math.max(0, Math.min(255, (dist(p*4)-T*0.55)/(T*0.9)*255)) : 255; }
+  const a2 = new Uint8ClampedArray(N);           // soften the edge a little
+  for(let p=0;p<N;p++){ if(alpha[p]===255 || alpha[p]===0){ const X=p%W; let s=0,n=0; for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const xx=X+dx, yy=((p/W)|0)+dy; if(xx<0||yy<0||xx>=W||yy>=H) continue; s+=alpha[yy*W+xx]; n++; } a2[p] = alpha[p]===255 ? Math.max(alpha[p]*0.6, s/n) : Math.min(60, s/n*0.5); } else a2[p]=alpha[p]; }
+  let x0=W,y0=H,x1=0,y1=0;
+  for(let p=0;p<N;p++){ px[p*4+3] = a2[p]; if(a2[p]>40){ const X=p%W, Y=(p/W)|0; if(X<x0)x0=X; if(X>x1)x1=X; if(Y<y0)y0=Y; if(Y>y1)y1=Y; } }
+  x.putImageData(d,0,0);
+  const pad = Math.round(Math.max(x1-x0,y1-y0)*0.04); x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(W-1,x1+pad); y1=Math.min(H-1,y1+pad);
+  const o = document.createElement("canvas"); o.width = x1-x0+1; o.height = y1-y0+1; o.getContext("2d").drawImage(c, x0,y0,o.width,o.height, 0,0,o.width,o.height);
+  return await new Promise(r=>o.toBlob(r,"image/png"));
+}
+async function cutMany(ids, quiet=false){
+  let ok=0, skip=0;
+  for(let n=0;n<ids.length;n++){
+    const it = byId(ids[n]); if(!it || !imgOf(it)) continue;
+    if($("upProg")) $("upProg").innerHTML = `<div class="glass"><div class="small">✂️ Cutting out ${n+1} of ${ids.length}…</div><div class="prog"><i style="width:${Math.round(n/ids.length*100)}%"></i></div></div>`;
+    cutTried.add(it.id);
+    try{
+      const blob = await cutout(imgOf(it));
+      if(!blob){ skip++; continue; }
+      const path = `${me.id}/cut/${crypto.randomUUID()}.png`;
+      const up = await sb.storage.from("wardrobe").upload(path, blob, { contentType:"image/png" }); if(up.error) throw up.error;
+      const old = it.cut_path; await sb.from("wear_items").update({ cut_path:path, cut_off:false }).eq("id", it.id);
+      if(old) sb.storage.from("wardrobe").remove([old]);
+      urls[path] = URL.createObjectURL(blob); it.cut_path = path; it.cut_off = false; ok++;
+    }catch(e){ skip++; }
+  }
+  store.set("cutTried", [...cutTried].slice(-500));
+  if($("upProg")) $("upProg").innerHTML = "";
+  if(!quiet || ok) toast(ok ? `✂️ Cut out ${ok}${skip?`, ${skip} kept as photo (busy background)`:""}` : "Those photos have busy backgrounds, so I kept them as they are");
+  rebuild(); render();
+}
 async function uploadImg(file, folder, max=1000){
   try{ const blob = await shrink(file, max); const path = `${me.id}/${folder}/${crypto.randomUUID()}.jpg`;
     const up = await sb.storage.from("wardrobe").upload(path, blob, { contentType:"image/jpeg" }); if(up.error) throw up.error;

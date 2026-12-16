@@ -51,7 +51,8 @@ Sister app at https://ateebhassan.github.io/whatswork/wear/ (same sign-in, same 
 
 - The outfit engine in `wear/index.html` plans every day of the next year instantly from the clothes, the WhatsWork calendar (big days, Fridays, Eid, trips) and Sargodha's weather (16-day forecast, then monthly averages). The next 7 days are saved to `wear_outfits` so WhatsWork's Today card can show today's outfit.
 - `supabase/functions/whatswear-ai` (deployed as a loader pinned to a commit, like the worker) uses the saved AI key: `tag` (reads a photo), `plan` (next 7 days, once a day), `learn` (rewrites the taste profile from ratings and swaps), `trip` (packing list from the trip's weather), `gaps` (what to buy).
-- `wear/avatar.js` is the 3D stage (three.js): a mannequin built from shapes with the owner's skin tone, hair, beard and build (`wear_prefs.avatar`), dressed in shells textured with fabric cut from the item photos.
+- `wear/stage.js` is the 3D stage (three.js): the day's pieces float as glass cards stacked like a person (jacket/top, trousers, shoes, extras). Tap a card to swap it.
+- Background cut-out runs on the phone for photos with a plain background (Gemini renders): edge-connected flood fill, soft edge, saved as a PNG in `wear_items.cut_path` (`cut_off` turns it off for one item). Busy backgrounds are left as photos.
 - Try-on: `tryon` asks Gemini's image models for a picture of the owner (`wear_prefs.me_photo_path`) in the day's outfit and saves it as `wear_outfits.look_path`; if the API key can't make images, the app hands the photos and prompt to the Gemini app instead and lets him upload the result. `match` pairs a 3D render he made in Gemini with the right closet item (`wear_items.orig_path` keeps the first photo).
 - Learning: 👍/👎 and swaps change each item's `score` straight away; every 3 ratings the AI rewrites `wear_prefs.taste`, which every plan reads.
 
