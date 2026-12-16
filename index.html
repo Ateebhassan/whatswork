@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ww-build" content="2026-12-12c">
+<meta name="ww-build" content="2026-12-17a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1119" media="(prefers-color-scheme: dark)">
@@ -758,6 +758,11 @@ u.pok{color:var(--ok)} u.ptodo{color:#d97706}
 .dwrap{position:relative;display:block}.dwrap .dfile{width:100%}
 .ddel{position:absolute;top:4px;right:4px;min-width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:800;padding:0 6px}
 .ddel.armed{background:var(--bad)}
+.pmnav{display:flex;align-items:center;gap:10px;margin:-2px 0 6px}
+.pmnav>div{flex:1;text-align:center;min-width:0}.pmnav b{display:block;font-size:16px}.pmnav span{font-size:12.5px;color:var(--muted);font-weight:600}
+.pmnav button{width:40px;height:40px;border-radius:12px;background:var(--sunk);font-size:24px;font-weight:700;line-height:1;color:var(--ink);display:grid;place-items:center}
+.pmnav button:disabled{opacity:.25}
+.pmback{justify-self:center;font-size:13px;font-weight:800;color:var(--brand);padding:2px 10px 6px}
 .pmcard{grid-template-columns:minmax(0,1fr)}
 .pmday{font-size:12px;font-weight:800;color:var(--muted);padding:10px 0 2px;border-top:1px solid var(--line);margin-top:4px}
 .pmday.today{color:var(--brand)}.pmday.late{color:var(--bad)}
@@ -1188,9 +1193,15 @@ function groupPosts(list){
   return out;
 }
 let postIndex = {};
-/* posts for the rest of this month, by day; days already gone are left out */
+/* posts for a month, by day: this month from today on, or a future month in full; days already gone are left out */
+let postMonth = null;                       /* "YYYY-MM"; null = this month */
+const POST_MONTHS_AHEAD = 12;
+function ymShift(ym, n){ const [y,m]=ym.split("-").map(Number), d=new Date(Date.UTC(y, m-1+n, 1)); return d.toISOString().slice(0,7); }
+function curPostMonth(t){ const now=t.slice(0,7); if (!postMonth || postMonth<now) postMonth=now; if (postMonth>ymShift(now,POST_MONTHS_AHEAD)) postMonth=ymShift(now,POST_MONTHS_AHEAD); return postMonth; }
+const ymName = ym => new Date(ym+"-15T12:00:00").toLocaleDateString("en-GB",{month:"long", year:"numeric"});
 function monthPostsHtml(t, list0){
-  const end=t.slice(0,7)+"-"+String(dim(+t.slice(0,4), +t.slice(5,7))).padStart(2,"0"), start=t.slice(0,7)+"-01";
+  const ym=curPostMonth(t), now=t.slice(0,7), isNow=ym===now, max=ymShift(now,POST_MONTHS_AHEAD);
+  const end=ym+"-"+String(dim(+ym.slice(0,4), +ym.slice(5,7))).padStart(2,"0"), start=ym+"-01";
   const list=occs(W.addDays(start,-1), W.addDays(end,1));
   let total=0, done=0, html="";
   for (let d=start; d<=end; d=W.addDays(d,1)) {
@@ -1199,7 +1210,10 @@ function monthPostsHtml(t, list0){
     show.forEach(p=>postIndex[p.id]=p);
     html+=`<div class="pmday ${d===t?"today":""}"><span>${d===t?"Today":esc(fmtDay(d,{weekday:"short",day:"numeric",month:"short"}))}</span></div>${show.map(postRowHtml).join("")}`;
   }
-  return `<div class="card pmcard"><div class="small muted" style="margin-bottom:4px">${done} of ${total} scheduled this month</div>${html||`<div class="empty">No posts left this month.</div>`}</div>`;
+  const nav=`<div class="pmnav"><button id="pmPrev" aria-label="Previous month" ${isNow?"disabled":""}>‹</button>
+    <div><b>${esc(ymName(ym))}</b><span>${done} of ${total} scheduled${isNow?"":` · ${total-done} to do`}</span></div>
+    <button id="pmNext" aria-label="Next month" ${ym>=max?"disabled":""}>›</button></div>`;
+  return `<div class="card pmcard">${nav}${isNow?"":`<button class="pmback" id="pmNow">Back to this month</button>`}${html||`<div class="empty">${isNow?"No posts left this month.":"No posts planned for "+esc(ymName(ym).split(" ")[0])+" yet."}</div>`}</div>`;
 }
 function postRowHtml(p){
   const st=p.status;
@@ -1427,7 +1441,7 @@ function renderToday(){
     </div>
     <div class="sec"><h2>World in 5 lines</h2></div>
     <div class="card" id="hlCard">${headlinesHtml()}</div>
-    <div class="sec" id="postsSec"><h2>${postRange==="month"?"Posts this month":"Posts today"}</h2><div class="seg" id="postSeg"><button data-r="today" class="${postRange==="today"?"on":""}">Today</button><button data-r="month" class="${postRange==="month"?"on":""}">This month</button></div></div>
+    <div class="sec" id="postsSec"><h2>${postRange!=="month"?"Posts today":curPostMonth(t)===t.slice(0,7)?"Posts this month":"Posts in "+esc(ymName(curPostMonth(t)).split(" ")[0])}</h2><div class="seg" id="postSeg"><button data-r="today" class="${postRange==="today"?"on":""}">Today</button><button data-r="month" class="${postRange==="month"?"on":""}">${curPostMonth(t)===t.slice(0,7)?"This month":"Month"}</button></div></div>
     ${postRange==="month" ? monthPostsHtml(t, list) : `<div class="card pmcard">${pToday.length?pToday.map(postRowHtml).join(""):`<div class="empty">No posts due today.</div>`}</div>`}
     ${warnsHtml(alerts)}
     <div class="sec"><h2>Team</h2></div>
@@ -1443,6 +1457,10 @@ function renderToday(){
   wireLifeToday(); wireSuggest(); wireWa(); loadHeadlines();
   $("tPosts").onclick=()=>$("postsSec").scrollIntoView({behavior:"smooth",block:"start"});
   $("postSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ postRange=b.dataset.r; store.set("postRange",postRange); renderToday(); requestAnimationFrame(()=>$("postsSec")?.scrollIntoView({block:"start"})); });
+  const goMonth=n=>{ postMonth = n===0 ? null : ymShift(curPostMonth(t), n); renderToday(); requestAnimationFrame(()=>$("postsSec")?.scrollIntoView({block:"start"})); };
+  if ($("pmPrev")) $("pmPrev").onclick=()=>goMonth(-1);
+  if ($("pmNext")) $("pmNext").onclick=()=>goMonth(1);
+  if ($("pmNow")) $("pmNow").onclick=()=>goMonth(0);
 }
 
 /* ---------- CALENDAR ---------- */
