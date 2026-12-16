@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f3ef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b0a0c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="WhatsWear">
 <title>WhatsWear</title>
 <link rel="manifest" href="manifest.json">
@@ -14,149 +14,187 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <style>
 :root{
-  --bg:#f6f3ef; --panel:#fff; --sunk:#efeae4; --ink:#1d1916; --muted:#776d64; --faint:#b3a99f; --line:#e6dfd7;
-  --brand:#b4532a; --brand-soft:#f8e6dc; --on-brand:#fff; --ok:#1f8a5b; --ok-soft:#e1f3e9; --bad:#d63c32; --bad-soft:#fde9e7; --warn:#c98a00; --warn-soft:#fff2d0;
-  --shadow:0 1px 2px rgba(40,25,15,.06),0 8px 22px rgba(40,25,15,.07);
-  --display:"Bricolage Grotesque",ui-rounded,system-ui,sans-serif; --body:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --navh:62px;
+  --bg:#0b0a0c; --ink:#f6f1ea; --muted:#a99f96; --faint:#5e5650; --line:rgba(255,255,255,.09);
+  --glass:rgba(255,255,255,.055); --glass2:rgba(255,255,255,.09); --stroke:rgba(255,255,255,.12);
+  --gold:#f3c77b; --ember:#e9784a; --rose:#ff5f8f; --sky:#7fb2ff; --ok:#4fd197; --bad:#ff6b5e;
+  --grad:linear-gradient(120deg,#ffd58f 0%,#f39a5b 45%,#ff5f8f 100%);
+  --display:"Bricolage Grotesque",ui-rounded,system-ui,sans-serif; --body:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --navh:66px; color-scheme:dark;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#14110f; --panel:#1e1a17; --sunk:#27221e; --ink:#f1ebe5; --muted:#a69a8f; --faint:#62584f; --line:#352e29;
-  --brand:#ef8657; --brand-soft:#3b2519; --on-brand:#14110f; --ok:#4fd197; --ok-soft:#163024; --bad:#ff7166; --bad-soft:#3b1c1a; --warn:#ffc93d; --warn-soft:#3a2f10;
-  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 22px rgba(0,0,0,.3); color-scheme:dark;
-}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
 body{overflow:hidden}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 .hidden{display:none!important}
-h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em}
-.muted{color:var(--muted)} .small{font-size:12.5px}
-.field{width:100%;background:var(--sunk);border:1px solid transparent;border-radius:12px;padding:11px 13px;outline:none}
-.field:focus{border-color:var(--brand);background:var(--panel)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--brand);color:var(--on-brand);font-weight:700;border-radius:12px;padding:11px 16px}
-.btn:active{transform:scale(.97)} .btn:disabled{opacity:.5}
-.btn.soft{background:var(--brand-soft);color:var(--brand)} .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)} .btn.danger{color:var(--bad);background:transparent;border:1px solid var(--line)}
-.btn.sm{padding:7px 11px;font-size:13px;border-radius:10px} .btn.wide{width:100%}
-#app{display:flex;flex-direction:column;height:100%}
-header{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:var(--bg)}
-header h1{font-size:22px;font-weight:800;flex:1} header h1 span{color:var(--brand)}
-.wx{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border-radius:999px;padding:6px 11px;font-weight:700;font-size:13px;box-shadow:var(--shadow)}
-.iconbtn{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--panel);box-shadow:var(--shadow);font-size:18px}
-main{flex:1;overflow-y:auto;padding:4px 16px calc(var(--navh) + env(safe-area-inset-bottom) + 20px);-webkit-overflow-scrolling:touch}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{flex:1;height:var(--navh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:700;color:var(--muted)}
-nav button b{font-size:20px;line-height:1;filter:grayscale(1);opacity:.6} nav button.on{color:var(--brand)} nav button.on b{filter:none;opacity:1}
-.card{background:var(--panel);border-radius:20px;padding:16px;box-shadow:var(--shadow);margin:12px 0}
-.card h3{font-size:17px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
-.sec{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 4px} .sec h2{font-size:19px}
-.empty{color:var(--muted);text-align:center;padding:18px 8px}
-.chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:var(--sunk);font-size:12.5px;font-weight:700;white-space:nowrap}
-.chip.brand{background:var(--brand-soft);color:var(--brand)} .chip.ok{background:var(--ok-soft);color:var(--ok)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.bad{background:var(--bad-soft);color:var(--bad)}
-.row{display:flex;align-items:center;gap:10px} .grow{flex:1;min-width:0} .wrap{flex-wrap:wrap}
-.ph{background:var(--sunk);border-radius:14px;overflow:hidden;position:relative;aspect-ratio:1}
-.ph img{width:100%;height:100%;object-fit:contain;display:block}
-.ph .lbl{position:absolute;left:6px;right:6px;bottom:6px;background:color-mix(in srgb,var(--panel) 88%,transparent);border-radius:8px;padding:3px 7px;font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ph .noimg{width:100%;height:100%;display:grid;place-items:center;font-size:34px}
-/* hero outfit */
-.hero{padding:16px 16px 14px}
-.hero .top{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
-.hero .occ{font-family:var(--display);font-size:22px;font-weight:800;line-height:1.15}
-.collage{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.collage .ph:first-child{grid-column:span 2;grid-row:span 2}
-.reason{margin:12px 2px 0;color:var(--muted);font-size:13.5px}
-.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.acts .btn{flex:1;min-width:0;padding:10px 8px}
-.rate.on-up{background:var(--ok-soft);color:var(--ok);border-color:transparent} .rate.on-down{background:var(--bad-soft);color:var(--bad);border-color:transparent}
-/* week strip */
-.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.strip button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--muted)}
-.strip .ph{width:100%;border-radius:10px}
-.strip .star{color:var(--brand)}
-/* plan */
-.seg{display:inline-flex;background:var(--sunk);border-radius:12px;padding:3px}
-.seg button{padding:7px 14px;border-radius:9px;font-weight:700;font-size:13px;color:var(--muted)} .seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
-.dayrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);width:100%;text-align:left}
-.dayrow:first-of-type{border-top:0}
-.dayrow .d{width:46px;text-align:center;flex:none} .dayrow .d b{display:block;font-family:var(--display);font-size:22px;line-height:1} .dayrow .d span{font-size:11.5px;color:var(--muted);font-weight:700}
-.thumbs{display:flex;gap:4px;flex:none} .thumbs .ph{width:44px;border-radius:9px}
-.month{margin:14px 0}
-.month h3{font-size:16px;margin:0 0 8px 2px}
-.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-.mgrid .wd{font-size:10.5px;color:var(--faint);text-align:center;font-weight:700}
-.mgrid button{position:relative;aspect-ratio:.78;border-radius:9px;background:var(--panel);overflow:hidden;display:flex;flex-direction:column;align-items:stretch}
-.mgrid button .n{font-size:10.5px;font-weight:800;padding:2px 4px;text-align:left;color:var(--muted)}
-.mgrid button img{flex:1;min-height:0;width:100%;object-fit:contain;background:var(--sunk)}
-.mgrid button.big{outline:2px solid var(--brand);outline-offset:-2px} .mgrid button.big .n{color:var(--brand)}
-.mgrid button.today{outline:2px solid var(--ink);outline-offset:-2px}
-.mgrid button.fri .n::after{content:" ☪";color:var(--ok)}
-/* closet */
-.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none} .chips::-webkit-scrollbar{display:none}
-.chips button{padding:7px 12px;border-radius:999px;background:var(--panel);font-weight:700;font-size:13px;box-shadow:var(--shadow);white-space:nowrap} .chips button.on{background:var(--ink);color:var(--bg)}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} @media(min-width:640px){.grid{grid-template-columns:repeat(5,1fr)}}
-.grid button.ph{width:100%} .grid .badge{position:absolute;top:6px;right:6px;font-size:11px;font-weight:800;padding:2px 6px;border-radius:8px;background:var(--panel)}
-.drop{border:2px dashed var(--line);border-radius:20px;padding:22px;text-align:center;background:var(--panel)}
-/* list rows */
-.li{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)} .li:first-child{border-top:0}
-.li .ph{width:52px;flex:none;border-radius:10px}
-.pill{font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;text-transform:uppercase;letter-spacing:.03em}
-.pill.high{background:var(--bad-soft);color:var(--bad)} .pill.normal{background:var(--warn-soft);color:var(--warn)} .pill.low{background:var(--sunk);color:var(--muted)}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.02em}
+h2{font-size:24px;font-weight:800} h3{font-size:16px;font-weight:700;margin-bottom:10px}
+.muted{color:var(--muted)} .small{font-size:12.5px} .grow{flex:1;min-width:0} .row{display:flex;align-items:center;gap:10px} .wrap{flex-wrap:wrap}
+.ell{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* moving background */
+.bg{position:fixed;inset:-20%;z-index:0;pointer-events:none;filter:blur(70px) saturate(1.2);opacity:.55}
+.bg i{position:absolute;border-radius:50%;mix-blend-mode:screen;animation:drift 22s ease-in-out infinite alternate}
+.bg i:nth-child(1){width:55vw;height:55vw;left:5%;top:0;background:radial-gradient(circle,#e9784a 0%,transparent 65%)}
+.bg i:nth-child(2){width:50vw;height:50vw;right:0;top:25%;background:radial-gradient(circle,#5b3cff 0%,transparent 65%);animation-duration:28s;animation-delay:-6s}
+.bg i:nth-child(3){width:45vw;height:45vw;left:25%;bottom:0;background:radial-gradient(circle,#ff5f8f 0%,transparent 65%);animation-duration:25s;animation-delay:-12s;opacity:.7}
+@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(6vw,-4vh) scale(1.15)}100%{transform:translate(-5vw,5vh) scale(.95)}}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.06;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+#app{position:relative;z-index:2;display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 18px 6px}
+.logo{font-family:var(--display);font-weight:800;font-size:21px;flex:1;letter-spacing:-.03em}
+.logo span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.wx{display:inline-flex;align-items:center;gap:6px;background:var(--glass);border:1px solid var(--stroke);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:999px;padding:7px 12px;font-weight:700;font-size:13px}
+main{flex:1;overflow-y:auto;padding:6px 16px calc(var(--navh) + env(safe-area-inset-bottom) + 34px);-webkit-overflow-scrolling:touch;scrollbar-width:none} main::-webkit-scrollbar{display:none}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:4px;padding:6px;z-index:6;background:rgba(20,18,20,.62);border:1px solid var(--stroke);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);border-radius:26px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+nav button{position:relative;display:flex;align-items:center;gap:7px;height:50px;padding:0 18px;border-radius:20px;font-weight:800;font-size:13.5px;color:var(--muted);transition:all .35s cubic-bezier(.2,.8,.2,1)}
+nav button b{font-size:19px;filter:grayscale(1) brightness(1.4);opacity:.7;transition:.35s} nav button span{max-width:0;overflow:hidden;transition:max-width .35s cubic-bezier(.2,.8,.2,1)}
+nav button.on{background:var(--grad);color:#1a0f0a;box-shadow:0 6px 22px rgba(243,154,91,.45)} nav button.on b{filter:none;opacity:1} nav button.on span{max-width:90px}
+/* motion */
+.rise{opacity:0;transform:translateY(18px) scale(.985);animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d,0ms)}
+.rise.now{animation:none;opacity:1;transform:none}
+@keyframes rise{to{opacity:1;transform:none}}
+/* hero */
+.hero{padding:12px 4px 6px}
+.eyebrow{font-size:11.5px;font-weight:800;letter-spacing:.16em;color:var(--gold)}
+.occ{font-size:clamp(34px,10vw,52px);line-height:.98;font-weight:800;margin:6px 0 10px;background:linear-gradient(180deg,#fff 30%,#d9cfc5);-webkit-background-clip:text;background-clip:text;color:transparent}
+.occ.big{background:var(--grad);-webkit-background-clip:text;background-clip:text}
+.meta{display:flex;gap:6px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;background:var(--glass);border:1px solid var(--stroke);font-size:12.5px;font-weight:700;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.pill.gold{color:var(--gold);border-color:rgba(243,199,123,.35)}
+.back{font-weight:800;font-size:13px;color:var(--gold);padding:6px 2px}
+/* glass cards */
+.glass{position:relative;background:var(--glass);border:1px solid var(--stroke);border-radius:24px;padding:16px;margin:12px 0;backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 30px rgba(0,0,0,.25)}
+.glass.inner{border-radius:18px;padding:13px;margin:10px 0;background:rgba(255,255,255,.04)}
+.glass.row{display:flex}
+/* buttons */
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--glass2);border:1px solid var(--stroke);color:var(--ink);font-weight:800;border-radius:16px;padding:12px 16px;transition:transform .2s,box-shadow .3s,background .3s;text-decoration:none}
+.btn:active{transform:scale(.96)} .btn:disabled{opacity:.45}
+.btn.glow{background:var(--grad);color:#1a0f0a;border-color:transparent;box-shadow:0 8px 26px rgba(243,154,91,.4)}
+.btn.soft{background:rgba(243,199,123,.14);color:var(--gold);border-color:rgba(243,199,123,.25)}
+.btn.ghost{background:rgba(255,255,255,.04)} .btn.danger{color:var(--bad)}
+.btn.big{padding:15px 18px;font-size:15.5px;border-radius:18px} .btn.sm{padding:8px 12px;font-size:13px;border-radius:12px} .btn.wide{width:100%}
+.cta{display:flex;gap:10px;margin:12px 0} .cta .btn{flex:1}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ring{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:19px;background:rgba(20,18,20,.55);border:1px solid var(--stroke);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .2s} .ring:active{transform:scale(.88)}
+.ring.sm{width:34px;height:34px;font-size:14px} .ring.up{background:rgba(79,209,151,.25);border-color:var(--ok)} .ring.down{background:rgba(255,107,94,.22);border-color:var(--bad)} .ring:disabled{opacity:.3}
+/* 3D stage */
+.stage-wrap{position:relative;height:min(64vh,560px);margin:8px -16px 0;overflow:hidden;border-radius:0}
+.stage-wrap::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 58%,rgba(243,154,91,.22),transparent 70%)}
+#stageSlot,.stage3d{position:absolute;inset:0} .stage3d canvas{display:block;touch-action:none}
+.lookimg{position:absolute;inset:0 16px;width:calc(100% - 32px);height:100%;object-fit:contain;border-radius:22px;animation:rise .6s both}
+.seg{display:inline-flex;background:rgba(20,18,20,.55);border:1px solid var(--stroke);border-radius:14px;padding:3px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.seg button{padding:7px 15px;border-radius:11px;font-weight:800;font-size:13px;color:var(--muted)} .seg button.on{background:var(--ink);color:#120e0c}
+.seg.floating{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3}
+.stage-acts{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:3}
+.hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);z-index:3;pointer-events:none}
+.stage-busy{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(11,10,12,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-family:var(--display);font-size:18px}
+.stage-err{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
+/* pieces (tilt cards) */
+.pieces{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 14px;margin:0 -16px;padding-left:16px;scroll-snap-type:x mandatory;scrollbar-width:none} .pieces::-webkit-scrollbar{display:none}
+.piece{flex:none;width:118px;scroll-snap-align:start;text-align:left;animation:float 6s ease-in-out infinite;animation-delay:calc(var(--i)*-.8s)}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -5px}}
+.tilt{transition:transform .25s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d;will-change:transform}
+.plate{position:relative;display:block;aspect-ratio:1;border-radius:18px;overflow:hidden;background:linear-gradient(160deg,#f7f1ea,#e4d8cb);box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 #fff}
+.plate::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at var(--gx,30%) var(--gy,20%),rgba(255,255,255,.55),transparent 45%);mix-blend-mode:soft-light;pointer-events:none}
+.plate img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;transform:translateZ(20px)}
+.plate .noimg{display:grid;place-items:center;height:100%;font-size:30px}
+.plate.mini{width:44px;height:44px;flex:none;border-radius:11px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.plate.cal{border-radius:0;box-shadow:none;flex:1;aspect-ratio:auto;min-height:0}
+.plate.xl{max-width:240px;margin:0 auto;border-radius:26px}
+.pn{display:block;font-weight:700;font-size:12.5px;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc{display:block;font-size:11px;color:var(--muted)}
+.reason{color:var(--muted);font-size:13.5px;margin:2px 4px}
+/* closet grid */
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none} .chips::-webkit-scrollbar{display:none}
+.chips button,.chip{padding:8px 13px;border-radius:999px;background:var(--glass);border:1px solid var(--stroke);font-weight:700;font-size:13px;white-space:nowrap;transition:.25s}
+.chips button.on,.chip.on{background:var(--ink);color:#120e0c;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px} @media(min-width:640px){.grid{grid-template-columns:repeat(5,1fr)}}
+.tile{position:relative;text-align:left;min-width:0} .tile .badge{position:absolute;top:7px;right:7px;font-size:10.5px;font-weight:800;padding:3px 7px;border-radius:9px;background:rgba(20,18,20,.75);color:var(--gold);backdrop-filter:blur(6px)}
+details.gem summary{list-style:none;display:flex;flex-direction:column;gap:2px;cursor:pointer} details.gem summary::-webkit-details-marker{display:none}
+.steps{margin:10px 0 0;padding-left:18px;color:var(--muted)} .steps li{margin:5px 0} .steps b{color:var(--ink)}
 /* haircut */
-.hc{display:flex;gap:14px;align-items:center}
-.hc .ring{width:64px;height:64px;flex:none;position:relative}
-.hc .ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-size:20px}
-/* sheet */
-#sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;display:flex;align-items:flex-end;justify-content:center}
-#sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:24px 24px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 22px)}
-#sheet .grab{width:42px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 12px}
-#sheet h2{font-size:21px;margin-bottom:6px}
-label.f{display:block;font-weight:700;font-size:13px;margin:12px 0 5px}
+.hc{display:flex;gap:14px;align-items:center} .ringc{position:relative;width:70px;height:70px;flex:none} .ringc b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-size:22px}
+.taste{white-space:pre-wrap;font-size:13.5px;color:#e6ddd4}
+/* settings */
+.avbox{position:relative;height:330px;margin:-6px -16px 6px;border-radius:0 0 20px 20px;overflow:hidden}
+.avbox::before{content:"";position:absolute;inset:0;background:radial-gradient(55% 55% at 50% 60%,rgba(127,178,255,.18),transparent 70%)}
+#avSlot{position:absolute;inset:0}
+.sw{width:38px;height:38px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);transition:.2s} .sw.on{border-color:var(--gold);transform:scale(1.1);box-shadow:0 0 0 3px rgba(243,199,123,.25)}
+.mephoto{width:64px;height:84px;object-fit:cover;border-radius:14px;flex:none}
+.list{padding:6px} .lrow{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border-radius:16px;text-align:left;font-size:18px;color:var(--muted)} .lrow b{display:block;font-size:15px;color:var(--ink)} .lrow .small{display:block;font-size:12.5px}
+.li-ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--glass2);font-size:21px}
+label.f{display:block;font-weight:700;font-size:12.5px;margin:14px 0 6px;color:var(--muted);letter-spacing:.02em}
+.field{width:100%;background:rgba(255,255,255,.06);border:1px solid var(--stroke);border-radius:14px;padding:12px 14px;outline:none;transition:.2s}
+.field:focus{border-color:var(--gold);background:rgba(255,255,255,.09)} select.field{appearance:none;-webkit-appearance:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-input[type=range]{width:100%;accent-color:var(--brand)}
-.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}
-.toggle input{width:22px;height:22px;accent-color:var(--brand)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 14px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;z-index:30;max-width:90vw;text-align:center}
-.prog{height:8px;background:var(--sunk);border-radius:9px;overflow:hidden;margin-top:10px} .prog i{display:block;height:100%;background:var(--brand);transition:width .3s}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite} @keyframes sp{to{transform:rotate(360deg)}}
-#login{max-width:380px;margin:12vh auto;padding:24px}
-.taste{white-space:pre-wrap;font-size:13.5px;background:var(--sunk);border-radius:12px;padding:12px}
+input[type=range]{width:100%;accent-color:var(--ember)}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0} .toggle span .small{display:block}
+.toggle input{width:22px;height:22px;accent-color:var(--ember)}
+/* sheet */
+#sheetBg{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,0);transition:background .25s}
+#sheetBg.in{background:rgba(0,0,0,.55)}
+#sheet{width:100%;max-width:640px;max-height:90vh;overflow-y:auto;background:rgba(24,21,22,.92);border:1px solid var(--stroke);border-bottom:0;backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border-radius:28px 28px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 24px);transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#sheetBg.in #sheet{transform:none}
+#sheetRoot > div:not(#sheetBg){position:fixed;inset:0;z-index:19;display:flex;align-items:flex-end;justify-content:center;transition:background .25s}
+#sheetOld{width:100%;max-width:640px;max-height:90vh;overflow:hidden;background:rgba(24,21,22,.92);border-radius:28px 28px 0 0;padding:10px 18px;transform:translateY(100%);transition:transform .3s}
+#sheet .grab{width:44px;height:5px;border-radius:9px;background:rgba(255,255,255,.2);margin:0 auto 14px}
+#sheet h2{margin-bottom:6px}
+.dayrow{display:flex;gap:12px;align-items:center;width:100%;padding:11px 0;border-top:1px solid var(--line);text-align:left;opacity:0;animation:rise .5s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(var(--i)*45ms)}
+.dayrow:first-of-type{border-top:0} .dnum{width:44px;text-align:center;flex:none} .dnum small{display:block;font-size:11px;color:var(--muted);font-weight:800} .dnum b{font-family:var(--display);font-size:24px;line-height:1}
+.minis{display:flex;gap:4px}
+.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.mgrid .wd{font-size:10.5px;color:var(--faint);text-align:center;font-weight:800}
+.mgrid .past{aspect-ratio:.78;display:grid;place-items:center;font-size:11px;color:var(--faint)}
+.mgrid button{position:relative;aspect-ratio:.78;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;background:#efe7de;border:1px solid transparent}
+.mgrid button .n{font-size:10.5px;font-weight:800;padding:2px 5px;text-align:left;color:#3a2f28;background:#efe7de}
+.mgrid button.big{border-color:var(--ember);box-shadow:0 0 0 2px rgba(233,120,74,.45)} .mgrid button.big .n{color:var(--ember)}
+.mgrid button.today{box-shadow:0 0 0 2px var(--gold)}
 .check{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)} .check:first-child{border-top:0}
-.check input{width:20px;height:20px;accent-color:var(--brand);flex:none} .check .ph{width:46px;flex:none;border-radius:9px}
-.check.done .t{text-decoration:line-through;color:var(--muted)}
+.check input{width:20px;height:20px;accent-color:var(--ember);flex:none} .check.done .t{text-decoration:line-through;color:var(--muted)}
+.li{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)} .li:first-child{border-top:0}
+.prio{font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;text-transform:uppercase;letter-spacing:.04em}
+.prio.high{background:rgba(255,107,94,.2);color:var(--bad)} .prio.normal{background:rgba(243,199,123,.18);color:var(--gold)} .prio.low{background:var(--glass2);color:var(--muted)}
+.itemhero{margin:4px auto 6px;max-width:240px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 28px);background:rgba(246,241,234,.95);color:#120e0c;padding:11px 18px;border-radius:16px;font-weight:800;font-size:14px;z-index:30;max-width:90vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:rise .35s both}
+.prog{height:8px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden;margin-top:10px} .prog i{display:block;height:100%;background:var(--grad);transition:width .3s}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite} @keyframes sp{to{transform:rotate(360deg)}}
+.empty{color:var(--muted);text-align:center;padding:16px}
+#login{position:relative;z-index:2;max-width:380px;margin:14vh auto;padding:24px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rise{opacity:1;transform:none}}
 </style>
 </head>
 <body>
+<div class="bg"><i></i><i></i><i></i></div><div class="grain"></div>
 <div id="login" class="hidden">
-  <h1 style="font-size:32px;font-weight:800">Whats<span style="color:var(--brand)">Wear</span></h1>
+  <div class="eyebrow">WELCOME BACK</div>
+  <h1 class="occ">Whats<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">Wear</span></h1>
   <p class="muted">Sign in with your WhatsWork account.</p>
   <input class="field" id="lEmail" type="email" placeholder="Email" autocomplete="username" style="margin-top:10px">
   <input class="field" id="lPass" type="password" placeholder="Password" autocomplete="current-password" style="margin-top:10px">
-  <button class="btn wide" id="lGo" style="margin-top:14px">Sign in</button>
+  <button class="btn glow big wide" id="lGo" style="margin-top:14px">Sign in</button>
   <p class="small" id="lErr" style="color:var(--bad)"></p>
 </div>
 <div id="app" class="hidden">
-  <header>
-    <h1>Whats<span>Wear</span></h1>
-    <span class="wx" id="wxChip">…</span>
-    <button class="iconbtn" id="setBtn" aria-label="Settings">⚙️</button>
-  </header>
+  <header><div class="logo">Whats<span>Wear</span></div><span class="wx" id="wxChip">…</span></header>
   <main id="main"></main>
   <nav id="nav">
-    <button data-t="today"><b>👕</b>Today</button>
-    <button data-t="plan"><b>📅</b>Plan</button>
-    <button data-t="closet"><b>🧺</b>Closet</button>
-    <button data-t="trips"><b>🧳</b>Trips</button>
-    <button data-t="shop"><b>🛍️</b>Shop</button>
+    <button data-t="today"><b>👕</b><span>Today</span></button>
+    <button data-t="closet"><b>🧺</b><span>Closet</span></button>
+    <button data-t="settings"><b>⚙️</b><span>Settings</span></button>
   </nav>
 </div>
 <div id="sheetRoot"></div>
 <div id="toast" class="hidden"></div>
 <input type="file" id="filePick" accept="image/*" multiple class="hidden">
-
+<input type="file" id="renderPick" accept="image/*" multiple class="hidden">
+<input type="file" id="mePickInput" accept="image/*" class="hidden">
+<input type="file" id="lookPick" accept="image/*" class="hidden">
 <script>
 // ====== CONFIG ======
 const SUPABASE_URL = "https://boajcspgqhuhchnvbkxl.supabase.co";
@@ -192,7 +230,7 @@ function hash(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.char
 /* ---------- state ---------- */
 let sb, me, items=[], saved={}, prefs={}, events=[], cals={}, trips=[], shop=[], wx={}, wxNow=null, urls={}, plan={}, seeds={};
 let tab = store.get("tab","today"), planView = store.get("planView","week"), closetCat = "all", aiBusy = false, gapsInfo = store.get("gapsInfo", null);
-const PREF_DEFAULTS = { taste:"", likes:{}, haircut_every:21, last_haircut:null, haircut_style:null, repeat_gap:7, friday_eastern:true };
+const PREF_DEFAULTS = { avatar:{}, me_photo_path:null, taste:"", likes:{}, haircut_every:21, last_haircut:null, haircut_style:null, repeat_gap:7, friday_eastern:true };
 
 async function boot(){
   sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -233,7 +271,7 @@ async function loadAll(){
   await signUrls();
 }
 async function signUrls(){
-  const paths = items.map(i=>i.photo_path).filter(p=>p && !urls[p]);
+  const paths = [...new Set([...items.map(i=>i.photo_path), ...Object.values(saved).map(o=>o.look_path), prefs.me_photo_path].filter(p=>p && !urls[p]))];
   for(let i=0;i<paths.length;i+=100){
     const { data } = await sb.storage.from("wardrobe").createSignedUrls(paths.slice(i,i+100), 60*60*12);
     (data||[]).forEach(d=>{ if(d.signedUrl) urls[d.path]=d.signedUrl; });
@@ -432,7 +470,7 @@ async function wore(d){
   for(const id of o.item_ids){ const it=byId(id); if(!it) continue; it.times_worn=(it.times_worn||0)+1; it.last_worn=d; await sb.from("wear_items").update({ times_worn:it.times_worn, last_worn:d }).eq("id",id); }
   toast("Logged as worn ✓"); rebuild(); render();
 }
-async function replan(d){ seeds[d]=(seeds[d]||0)+1; const used={}; const o = buildOutfit(d, usedBefore(d), seeds[d]); plan[d]=o; await saveOutfit(d, { item_ids:o.item_ids, reason:o.reason, occasion:o.occasion, source:"auto", rating:null }); rebuild(); render(); if($("sheetBg")) openDay(d); }
+async function replan(d){ seeds[d]=(seeds[d]||0)+1; const used={}; const o = buildOutfit(d, usedBefore(d), seeds[d]); plan[d]=o; await saveOutfit(d, { item_ids:o.item_ids, reason:o.reason, occasion:o.occasion, source:"auto", rating:null, look_path:null }); rebuild(); render(); }
 function usedBefore(d){ const used={}; items.forEach(i=>{ if(i.last_worn) used[i.id]=i.last_worn; }); Object.keys(plan).sort().forEach(k=>{ if(k<d) plan[k].item_ids.forEach(id=>used[id]=k); }); Object.values(saved).forEach(o=>{ if(o.date<d) o.item_ids.forEach(id=>{ if(!used[id]||used[id]<o.date) used[id]=o.date; }); }); return used; }
 
 /* auto-save the next 7 days so WhatsWork can show them */
@@ -477,18 +515,6 @@ function haircutInfo(){
       break; } }
   return { last, every, due, rec, why, left: diff(t, rec), age: diff(last, t) };
 }
-function haircutHtml(){
-  const h = haircutInfo();
-  if(h.unknown) return `<div class="card"><h3>💈 Haircut</h3><p class="muted" style="margin:0 0 10px">When did you last get a haircut? I'll remind you every ${h.every} days and before big events.</p><div class="row"><input type="date" class="field" id="hcDate" max="${today()}" value="${today()}"><button class="btn" id="hcSet">Save</button></div></div>`;
-  const pct = Math.min(1, h.age / h.every), col = h.left<=0?"var(--bad)":h.left<=3?"var(--warn)":"var(--ok)";
-  const r=26, c=2*Math.PI*r;
-  return `<div class="card"><div class="hc">
-    <div class="ring"><svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--sunk)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-pct)}" transform="rotate(-90 32 32)"/></svg><b>${h.left<=0?"!":h.left}</b></div>
-    <div class="grow"><h3 style="margin:0 0 2px">💈 ${h.left<=0?"Haircut due now":h.left===1?"Haircut tomorrow":`Haircut in ${h.left} days`}</h3>
-      <div class="small muted">${fmt(h.rec,{weekday:"long",day:"numeric",month:"short"})}${h.why?` · before ${esc(h.why)}`:` · every ${h.every} days`}</div>
-      <div class="small muted">Last cut ${h.age} days ago${prefs.haircut_style?` · ${esc(prefs.haircut_style)}`:""}</div></div>
-  </div><div class="acts"><button class="btn soft sm" id="hcDone">✂️ Got a haircut today</button><button class="btn ghost sm" id="hcEdit">Change date</button></div></div>`;
-}
 async function setHaircut(d, style){
   await sb.from("wear_haircuts").insert({ user_id:me.id, date:d, style:style||null });
   await savePrefs({ last_haircut:d, ...(style?{haircut_style:style}:{}) });
@@ -496,252 +522,8 @@ async function setHaircut(d, style){
 }
 async function savePrefs(p){
   Object.assign(prefs, p);
-  const row = { user_id:me.id, taste:prefs.taste||"", haircut_every:prefs.haircut_every, last_haircut:prefs.last_haircut, haircut_style:prefs.haircut_style, repeat_gap:prefs.repeat_gap, friday_eastern:prefs.friday_eastern, updated_at:new Date().toISOString() };
+  const row = { user_id:me.id, avatar:prefs.avatar||{}, me_photo_path:prefs.me_photo_path||null, taste:prefs.taste||"", haircut_every:prefs.haircut_every, last_haircut:prefs.last_haircut, haircut_style:prefs.haircut_style, repeat_gap:prefs.repeat_gap, friday_eastern:prefs.friday_eastern, updated_at:new Date().toISOString() };
   const { error } = await sb.from("wear_prefs").upsert(row,{ onConflict:"user_id" }); if(error) toast(error.message);
-}
-
-/* ---------- render ---------- */
-function render(){
-  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on", b.dataset.t===tab));
-  const m = $("main"), top = m.scrollTop;
-  m.innerHTML = ({ today:todayHtml, plan:planHtml, closet:closetHtml, trips:tripsHtml, shop:shopHtml })[tab]();
-  wire(); if(m._tab===tab) m.scrollTop = top; m._tab = tab;
-}
-$("nav").onclick = e => { const b=e.target.closest("button"); if(!b) return; tab=b.dataset.t; store.set("tab",tab); $("main").scrollTop=0; render(); };
-$("setBtn").onclick = () => openSettings();
-
-function outfitCard(d, inSheet=false){
-  const o = plan[d], s = saved[d], w = weatherFor(d), occ = occasionFor(d);
-  if(!o) return `<div class="empty">Nothing to plan with yet.</div>`;
-  const its = o.item_ids.map(byId).filter(Boolean);
-  const order = ["eastern","formal","top","sports","outerwear","bottom","shoes","scarf","socks","accessory","other"];
-  its.sort((a,b)=>order.indexOf(a.category)-order.indexOf(b.category));
-  const src = s?.source==="ai" ? `<span class="chip brand">✨ AI</span>` : s?.source==="manual" ? `<span class="chip">✋ you</span>` : `<span class="chip">auto</span>`;
-  const r = s?.rating;
-  return `<div class="${inSheet?"":"card "}hero">
-    <div class="top"><div class="grow"><div class="small muted" style="font-weight:700">${rel(d).toUpperCase()} · ${WX_ICON(w.code)} ${Math.round(w.tmax)}°/${Math.round(w.tmin)}°${w.place?` · ${esc(w.place)}`:""}</div>
-      <div class="occ">${occ.big?"⭐ ":""}${esc(o.occasion||occ.label)}</div></div>${src}</div>
-    <div class="collage">${its.map(it=>`<button data-swap="${it.id}" data-d="${d}" style="display:block">${phHtml(it,true)}</button>`).join("") || `<div class="empty" style="grid-column:span 3">No matching clothes yet.</div>`}</div>
-    ${o.reason?`<p class="reason">${esc(o.reason)}</p>`:""}
-    <p class="small muted" style="margin:6px 2px 0">Tap any piece to swap it.</p>
-    <div class="acts">
-      <button class="btn ghost rate ${r===1?"on-up":""}" data-rate="1" data-d="${d}">👍</button>
-      <button class="btn ghost rate ${r===-1?"on-down":""}" data-rate="-1" data-d="${d}">👎</button>
-      <button class="btn ghost" data-replan="${d}">↻ Another</button>
-      ${diff(d,today())>=0 ? `<button class="btn ${s?.status==="worn"?"soft":""}" data-wore="${d}">${s?.status==="worn"?"✓ Worn":"Wore it"}</button>` : ""}
-    </div></div>`;
-}
-function todayHtml(){
-  if(!items.length) return onboardHtml();
-  const t = today(), untagged = items.filter(i=>!i.tagged).length;
-  const week = [...Array(7)].map((_,n)=>addDays(t,n));
-  return `${aiBusy?`<div class="card row"><span class="spin"></span><span class="small">AI is planning your week…</span></div>`:""}
-    ${untagged?`<div class="card row"><span class="grow small">${untagged} item${untagged>1?"s":""} still need tagging.</span><button class="btn soft sm" id="tagAll">Tag now</button></div>`:""}
-    ${outfitCard(t)}
-    ${haircutHtml()}
-    <div class="sec"><h2>This week</h2><button class="btn ghost sm" data-go="plan">Full plan</button></div>
-    <div class="card"><div class="strip">${week.map(d=>{ const o=plan[d], occ=occasionFor(d);
-      return `<button data-day="${d}"><span>${WD[wday(d)]}</span>${phHtml(mainItem(o))}<span class="${occ.big?"star":""}">${occ.big?"⭐":Math.round(weatherFor(d).tmax)+"°"}</span></button>`; }).join("")}</div></div>
-    ${prefs.taste?`<div class="card"><h3>🧠 What I've learned about your taste</h3><div class="taste">${esc(prefs.taste)}</div></div>`:`<p class="small muted" style="text-align:center;margin:18px 10px">Rate outfits 👍 / 👎 and swap pieces you don't like. After a few, I learn your taste and plan better.</p>`}`;
-}
-function onboardHtml(){
-  return `<div class="card hero"><div class="occ" style="margin-bottom:6px">Let's fill your closet</div>
-    <p class="muted" style="margin:0 0 12px">Photograph each piece on a plain background (bed, floor or wall): t-shirts, jeans, shalwar kameez, suits, shoes, socks, mufflers, watches. You can pick lots of photos at once. The AI tags them for you.</p>
-    <button class="btn wide" data-add="1">📸 Add photos</button></div>
-    ${haircutHtml()}`;
-}
-
-function planHtml(){
-  if(!items.length) return onboardHtml();
-  const head = `<div class="sec" style="margin-top:8px"><div class="seg" id="pSeg"><button data-v="week" class="${planView==="week"?"on":""}">Week</button><button data-v="year" class="${planView==="year"?"on":""}">Year</button></div>
-    <button class="btn soft sm" id="aiWeek" ${aiBusy?"disabled":""}>${aiBusy?`<span class="spin"></span>`:"✨"} AI plan week</button></div>`;
-  if(planView==="week"){
-    const days=[...Array(14)].map((_,n)=>addDays(today(),n));
-    return head + `<div class="card">${days.map(d=>{ const o=plan[d], occ=occasionFor(d), w=weatherFor(d), s=saved[d];
-      const its=(o?.item_ids||[]).map(byId).filter(Boolean).slice(0,4);
-      return `<button class="dayrow" data-day="${d}"><span class="d"><span>${WD[wday(d)]}</span><b>${parse(d).getDate()}</b></span>
-        <span class="grow"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${occ.big?"⭐ ":""}${esc(occ.label)}</b><span class="small muted">${WX_ICON(w.code)} ${Math.round(w.tmax)}°/${Math.round(w.tmin)}°${s?.source==="ai"?" · ✨ AI":""}${s?.rating===1?" · 👍":s?.rating===-1?" · 👎":""}${s?.status==="worn"?" · worn":""}</span></span>
-        <span class="thumbs">${its.map(it=>phHtml(it)).join("")}</span></button>`; }).join("")}</div>`;
-  }
-  let html = head + `<p class="small muted" style="margin:6px 2px">The whole next year, planned from your clothes, the WhatsWork calendar and Sargodha's weather. ⭐ = big day (best outfits saved for these). Tap a day to see or change it.</p>`;
-  const start = parse(today()); start.setDate(1);
-  for(let m=0;m<13;m++){
-    const first = new Date(start.getFullYear(), start.getMonth()+m, 1), y=first.getFullYear(), mo=first.getMonth();
-    const n = new Date(y, mo+1, 0).getDate(), lead=(first.getDay()+6)%7;
-    let cells = ["M","T","W","T","F","S","S"].map(x=>`<span class="wd">${x}</span>`).join("") + "<span></span>".repeat(lead);
-    for(let i=1;i<=n;i++){ const d = `${y}-${pad(mo+1)}-${pad(i)}`;
-      if(d<today()){ cells += `<span></span>`; continue; }
-      const o=plan[d], occ=occasionFor(d), mi=mainItem(o), u=imgOf(mi);
-      cells += `<button data-day="${d}" class="${occ.big?"big":""} ${d===today()?"today":""} ${wday(d)===5&&occ.style==="eastern"?"fri":""}"><span class="n">${i}</span>${u?`<img src="${esc(u)}" alt="" loading="lazy">`:`<span style="flex:1;display:grid;place-items:center;background:var(--sunk);font-size:16px">${mi?CAT_ICON[mi.category]:""}</span>`}</button>`; }
-    if(m===12 && n) {}
-    html += `<div class="month"><h3>${first.toLocaleDateString("en-GB",{month:"long",year:"numeric"})} <span class="small muted" style="font-family:var(--body);font-weight:600">· usually ${CLIMATE[mo][0]}°/${CLIMATE[mo][1]}°</span></h3><div class="mgrid">${cells}</div></div>`;
-  }
-  return html;
-}
-
-function closetHtml(){
-  const counts = {}; items.forEach(i=>counts[i.category]=(counts[i.category]||0)+1);
-  const list = items.filter(i=>closetCat==="all"||i.category===closetCat).sort((a,b)=>a.category<b.category?-1:a.category>b.category?1:(a.name||"").localeCompare(b.name||""));
-  return `<div class="drop" style="margin-top:8px"><button class="btn" data-add="1">📸 Add photos</button><div class="small muted" style="margin-top:8px">${items.length} items · pick many photos at once</div><div id="upProg"></div></div>
-    <div class="chips"><button data-cat="all" class="${closetCat==="all"?"on":""}">All ${items.length}</button>${Object.keys(CATS).filter(c=>counts[c]).map(c=>`<button data-cat="${c}" class="${closetCat===c?"on":""}">${CAT_ICON[c]} ${CATS[c]} ${counts[c]}</button>`).join("")}</div>
-    <div class="grid">${list.map(it=>`<button class="ph" data-item="${it.id}">${imgOf(it)?`<img src="${esc(imgOf(it))}" alt="" loading="lazy">`:`<div class="noimg">${CAT_ICON[it.category]}</div>`}<span class="lbl">${it.tagged?esc(it.name):"⏳ tagging…"}</span>${it.is_special?`<span class="badge">⭐</span>`:it.status==="dhobi"?`<span class="badge">🧺</span>`:""}</button>`).join("")}</div>
-    ${list.length?"":`<div class="empty">Nothing here yet.</div>`}`;
-}
-
-function tripsHtml(){
-  const t = today(), seen = new Set(trips.map(x=>x.start_date));
-  const sugg = []; const seenT = new Set();
-  events.filter(e=>TRIPWORD.test(e.title)).forEach(e=>{ const start = e.repeat==="none"?e.date:e.date, end = e.repeat_until || e.date;
-    if(end < t || seen.has(start) || seenT.has(e.title)) return; seenT.add(e.title); sugg.push({ title:e.title.replace(/🧳\s*/,""), start, end }); });
-  return `<div class="sec" style="margin-top:8px"><h2>Trips</h2><button class="btn sm" id="tripAdd">+ Plan a trip</button></div>
-    ${sugg.map(s=>`<div class="card row"><span class="grow"><b>${esc(s.title)}</b><div class="small muted">From your calendar · ${fmt(s.start,{day:"numeric",month:"short"})}${s.end!==s.start?" – "+fmt(s.end,{day:"numeric",month:"short"}):""}</div></span><button class="btn soft sm" data-tripsugg='${esc(JSON.stringify(s))}'>Pack for it</button></div>`).join("")}
-    ${trips.length?trips.map(tr=>tripCard(tr)).join(""):`<div class="card empty">Add a trip and I'll check the weather there, pack from your own clothes, and tell you what you still need to buy.</div>`}`;
-}
-function tripCard(tr){
-  const p = tr.packing, wxs = tr.weather||[], done = store.get("pk."+tr.id, {});
-  const lo = wxs.length?Math.round(Math.min(...wxs.map(x=>x.tmin))):null, hi = wxs.length?Math.round(Math.max(...wxs.map(x=>x.tmax))):null;
-  return `<div class="card"><div class="row"><div class="grow"><h3 style="margin:0">🧳 ${esc(tr.place)}</h3><div class="small muted">${fmt(tr.start_date,{day:"numeric",month:"short"})} – ${fmt(tr.end_date,{day:"numeric",month:"short"})}${lo!=null?` · ${lo}° to ${hi}°${wxs.some(x=>x.estimate)?" (last year's weather)":""}`:""}${tr.purpose?` · ${esc(tr.purpose)}`:""}</div></div><button class="btn ghost sm" data-tripdel="${tr.id}">✕</button></div>
-    ${!p?`<div class="acts"><button class="btn wide" data-trippack="${tr.id}">✨ Make my packing list</button></div>`:`
-      <div style="margin-top:10px">${(p.pack||[]).map(x=>{ const it=byId(x.id); if(!it) return ""; return `<label class="check ${done[x.id]?"done":""}"><input type="checkbox" data-pk="${tr.id}" data-pid="${x.id}" ${done[x.id]?"checked":""}>${phHtml(it)}<span class="t grow"><b>${esc(it.name)}</b><div class="small muted">${esc(x.why||"")}</div></span></label>`; }).join("")}</div>
-      ${(p.to_buy||[]).length?`<h3 style="margin-top:14px">🛍️ Still need</h3>${p.to_buy.map(b=>`<div class="small" style="margin:4px 0"><span class="pill ${b.priority}">${b.priority}</span> <b>${esc(b.title)}</b> <span class="muted">· ${esc(b.reason)}</span></div>`).join("")}`:""}
-      ${(p.tips||[]).length?`<h3 style="margin-top:14px">💡 Tips</h3>${p.tips.map(x=>`<div class="small" style="margin:3px 0">• ${esc(x)}</div>`).join("")}`:""}
-      <div class="acts"><button class="btn ghost sm" data-trippack="${tr.id}">↻ Redo list</button></div>`}</div>`;
-}
-
-function shopHtml(){
-  const wants = shop.filter(s=>s.status==="want"), bought = shop.filter(s=>s.status==="bought").slice(0,6);
-  const t = today();
-  const unused = items.filter(i=>{ const age=diff(i.created_at.slice(0,10),t); return (i.times_worn||0)===0 ? age>30 : (i.last_worn && diff(i.last_worn,t)>60); });
-  return `<div class="sec" style="margin-top:8px"><h2>Shopping gaps</h2><button class="btn sm" id="gapsGo">${$("gapsGo")?.dataset.busy?"…":"✨ Check my wardrobe"}</button></div>
-    ${gapsInfo?.summary?`<div class="card small">${esc(gapsInfo.summary)}</div>`:""}
-    <div class="card">${wants.length?wants.map(s=>`<div class="li"><div class="grow"><span class="pill ${s.priority}">${s.priority}</span> <b>${esc(s.title)}</b><div class="small muted">${esc(s.reason||"")}</div></div><button class="btn soft sm" data-bought="${s.id}">Bought</button><button class="btn ghost sm" data-dismiss="${s.id}">✕</button></div>`).join(""):`<div class="empty">${items.length?"Tap “Check my wardrobe” and the AI looks for what's missing: winter layers, shoes for each style, Eid wear, trip gear.":"Add your clothes first."}</div>`}
-      <div class="row" style="margin-top:10px"><input class="field" id="wantNew" placeholder="Add something you want to buy"><button class="btn sm" id="wantAdd">Add</button></div></div>
-    ${bought.length?`<div class="small muted" style="margin:0 4px">Bought recently: ${bought.map(b=>esc(b.title)).join(", ")}. Add photos of them in the Closet.</div>`:""}
-    <div class="sec"><h2>Barely worn</h2></div>
-    <div class="card">${unused.length?`<p class="small muted" style="margin:0 0 8px">Not worn in 2+ months, or never worn. I'll try to put these in your plan, or think about giving them away.</p><div class="grid">${unused.map(it=>`<button class="ph" data-item="${it.id}">${imgOf(it)?`<img src="${esc(imgOf(it))}" alt="">`:`<div class="noimg">${CAT_ICON[it.category]}</div>`}<span class="lbl">${esc(it.name)}</span></button>`).join("")}</div>`:`<div class="empty">Everything is getting worn. 👌</div>`}</div>`;
-}
-
-/* ---------- events ---------- */
-function wire(){
-  const m = $("main");
-  m.onclick = async e => {
-    const b = e.target.closest("button,[data-day]"); if(!b) return;
-    const ds = b.dataset;
-    if(ds.add) return $("filePick").click();
-    if(ds.go){ tab=ds.go; store.set("tab",tab); return render(); }
-    if(ds.day) return openDay(ds.day);
-    if(ds.swap) return openSwap(ds.d, ds.swap);
-    if(ds.rate) return rate(ds.d, +ds.rate);
-    if(ds.replan) return replan(ds.replan);
-    if(ds.wore) return wore(ds.wore);
-    if(ds.cat){ closetCat = ds.cat; return render(); }
-    if(ds.item) return openItem(ds.item);
-    if(ds.trippack) return packTrip(ds.trippack, b);
-    if(ds.tripdel){ if(!confirm("Delete this trip?")) return; await sb.from("wear_trips").delete().eq("id",ds.tripdel); trips=trips.filter(x=>x.id!==ds.tripdel); rebuild(); return render(); }
-    if(ds.tripsugg) return openTrip(JSON.parse(ds.tripsugg));
-    if(ds.bought||ds.dismiss){ const id=ds.bought||ds.dismiss, st=ds.bought?"bought":"dismissed"; await sb.from("wear_shopping").update({ status:st }).eq("id",id); const s=shop.find(x=>x.id===id); if(s) s.status=st; if(st==="dismissed") shop=shop.filter(x=>x.id!==id); toast(st==="bought"?"Nice. Add its photo in the Closet 📸":"Removed"); return render(); }
-  };
-  m.onchange = e => { const c = e.target; if(c.dataset.pk){ const k="pk."+c.dataset.pk, v=store.get(k,{}); v[c.dataset.pid]=c.checked; store.set(k,v); c.closest(".check").classList.toggle("done",c.checked); } };
-  if($("pSeg")) $("pSeg").onclick = e => { const b=e.target.closest("button"); if(!b) return; planView=b.dataset.v; store.set("planView",planView); render(); };
-  if($("aiWeek")) $("aiWeek").onclick = () => dailyAI(true);
-  if($("tagAll")) $("tagAll").onclick = () => tagQueue(items.filter(i=>!i.tagged).map(i=>i.id));
-  if($("hcSet")) $("hcSet").onclick = () => setHaircut($("hcDate").value);
-  if($("hcDone")) $("hcDone").onclick = () => setHaircut(today());
-  if($("hcEdit")) $("hcEdit").onclick = () => openSettings();
-  if($("tripAdd")) $("tripAdd").onclick = () => openTrip({});
-  if($("gapsGo")) $("gapsGo").onclick = runGaps;
-  if($("wantAdd")) $("wantAdd").onclick = async () => { const v=$("wantNew").value.trim(); if(!v) return; const { data } = await sb.from("wear_shopping").insert({ user_id:me.id, title:v.slice(0,120), source:"manual", priority:"normal" }).select().single(); if(data) shop.unshift(data); render(); };
-}
-
-/* ---------- sheets ---------- */
-function sheet(html, onWire){
-  $("sheetRoot").innerHTML = `<div id="sheetBg"><div id="sheet"><div class="grab"></div>${html}</div></div>`;
-  $("sheetBg").onclick = e => { if(e.target.id==="sheetBg") closeSheet(); };
-  onWire && onWire($("sheet"));
-}
-const closeSheet = () => { $("sheetRoot").innerHTML = ""; };
-
-function openDay(d){
-  sheet(outfitCard(d, true), el => {
-    el.onclick = e => { const b=e.target.closest("button"); if(!b) return; const ds=b.dataset;
-      if(ds.swap) return openSwap(ds.d, ds.swap);
-      if(ds.rate) return rate(ds.d,+ds.rate).then(()=>openDay(d));
-      if(ds.replan) return replan(ds.replan);
-      if(ds.wore) return wore(ds.wore).then(()=>openDay(d)); };
-  });
-}
-function openSwap(d, id){
-  const cur = byId(id); if(!cur) return;
-  const occ = occasionFor(d), wt = warmthTarget(weatherFor(d));
-  const alts = items.filter(i=>i.category===cur.category && i.id!==id && i.status!=="retired")
-    .map(i=>({ i, s:(i.score||0) - Math.abs(i.formality-occ.formal) - Math.abs(i.warmth-wt)*0.6 - (i.is_special&&!occ.big?3:0) })).sort((a,b)=>b.s-a.s).map(x=>x.i);
-  sheet(`<h2>Swap ${esc(cur.name)}</h2><p class="small muted" style="margin:0 0 10px">Best fits for ${esc(rel(d))} first. I'll remember what you pick.</p>
-    <div class="grid">${alts.map(a=>`<button class="ph" data-pick="${a.id}">${imgOf(a)?`<img src="${esc(imgOf(a))}" alt="">`:`<div class="noimg">${CAT_ICON[a.category]}</div>`}<span class="lbl">${esc(a.name)}</span></button>`).join("") || `<div class="empty" style="grid-column:1/-1">No other ${esc(CATS[cur.category].toLowerCase())} yet.</div>`}</div>
-    <div class="acts"><button class="btn danger" data-remove="1">Remove from outfit</button></div>`, el => {
-    el.onclick = async e => { const b=e.target.closest("button"); if(!b) return;
-      const o = plan[d]; let ids = o.item_ids.slice(), note;
-      if(b.dataset.pick){ ids = ids.map(x=>x===id?b.dataset.pick:x); note = `swapped ${cur.name} for ${byId(b.dataset.pick).name}`; await bumpScores([id],-0.3); await bumpScores([b.dataset.pick],0.3); }
-      else if(b.dataset.remove){ ids = ids.filter(x=>x!==id); note = `removed ${cur.name}`; await bumpScores([id],-0.2); }
-      else return;
-      const fb = [saved[d]?.feedback, note].filter(Boolean).join("; ").slice(-400);
-      plan[d] = { ...o, item_ids:ids };
-      await saveOutfit(d, { item_ids:ids, source:"manual", feedback:fb });
-      rebuild(); render(); openDay(d); maybeLearn();
-    };
-  });
-}
-
-function openItem(id){
-  const it = byId(id); if(!it) return;
-  sheet(`<div style="max-width:220px;margin:0 auto">${phHtml(it)}</div>
-    <label class="f">Name</label><input class="field" id="iName" value="${esc(it.name)}">
-    <div class="two"><div><label class="f">Type</label><select class="field" id="iCat">${Object.keys(CATS).map(c=>`<option value="${c}" ${it.category===c?"selected":""}>${CAT_ICON[c]} ${CATS[c]}</option>`).join("")}</select></div>
-      <div><label class="f">Kind</label><input class="field" id="iSub" value="${esc(it.subtype||"")}" placeholder="polo, jeans, kurta…"></div></div>
-    <label class="f">Colours</label><input class="field" id="iCol" value="${esc((it.colors||[]).join(", "))}">
-    <div class="two"><div><label class="f">How dressy: <span id="fV">${it.formality}</span>/5</label><input type="range" min="1" max="5" id="iForm" value="${it.formality}"></div>
-      <div><label class="f">How warm: <span id="wV">${it.warmth}</span>/5</label><input type="range" min="1" max="5" id="iWarm" value="${it.warmth}"></div></div>
-    <div class="toggle"><span><b>⭐ Save for big days</b><div class="small muted">Only used for events, Eid, weddings</div></span><input type="checkbox" id="iSpec" ${it.is_special?"checked":""}></div>
-    <div class="toggle"><span><b>🧺 At the dhobi / not available</b><div class="small muted">Left out of the next few days</div></span><input type="checkbox" id="iDhobi" ${it.status==="dhobi"?"checked":""}></div>
-    <p class="small muted">Worn ${it.times_worn||0} times${it.last_worn?`, last on ${fmt(it.last_worn,{day:"numeric",month:"short"})}`:""}${it.score?` · your rating ${it.score>0?"+":""}${Math.round(it.score*10)/10}`:""}${it.notes?`<br>💡 ${esc(it.notes)}`:""}</p>
-    <div class="acts"><button class="btn" id="iSave">Save</button><button class="btn ghost" id="iRetag">✨ Re-tag</button><button class="btn danger" id="iDel">Delete</button></div>`, el => {
-    $("iForm").oninput = e => $("fV").textContent = e.target.value; $("iWarm").oninput = e => $("wV").textContent = e.target.value;
-    $("iSave").onclick = async () => {
-      const p = { name:$("iName").value.trim().slice(0,80)||"Item", category:$("iCat").value, subtype:$("iSub").value.trim().slice(0,40)||null,
-        colors:$("iCol").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean).slice(0,3), formality:+$("iForm").value, warmth:+$("iWarm").value,
-        is_special:$("iSpec").checked, status:$("iDhobi").checked?"dhobi":"clean", tagged:true };
-      p.style = p.category==="eastern"?"eastern":p.category==="formal"?"formal":p.category==="sports"?"sports":"western";
-      const { error } = await sb.from("wear_items").update(p).eq("id",id); if(error) return toast(error.message);
-      Object.assign(it, p); closeSheet(); rebuild(); render(); toast("Saved");
-    };
-    $("iRetag").onclick = async () => { closeSheet(); await tagQueue([id]); };
-    $("iDel").onclick = async () => { if(!confirm(`Delete ${it.name}?`)) return;
-      await sb.from("wear_items").delete().eq("id",id); if(it.photo_path) await sb.storage.from("wardrobe").remove([it.photo_path]);
-      items = items.filter(x=>x.id!==id); closeSheet(); rebuild(); render(); toast("Deleted"); };
-  });
-}
-
-function openSettings(){
-  const h = haircutInfo();
-  sheet(`<h2>Settings</h2>
-    <label class="f">💈 Haircut every (days)</label><input class="field" type="number" id="sEvery" min="7" max="90" value="${prefs.haircut_every||21}">
-    <div class="two"><div><label class="f">Last haircut</label><input class="field" type="date" id="sLast" max="${today()}" value="${prefs.last_haircut||""}"></div>
-      <div><label class="f">Usual style</label><input class="field" id="sStyle" value="${esc(prefs.haircut_style||"")}" placeholder="e.g. low fade"></div></div>
-    <label class="f">Don't repeat a top within (days)</label><input class="field" type="number" id="sGap" min="1" max="30" value="${prefs.repeat_gap||7}">
-    <div class="toggle"><span><b>☪ Shalwar kameez on Fridays</b><div class="small muted">Jummah outfits</div></span><input type="checkbox" id="sFri" ${prefs.friday_eastern?"checked":""}></div>
-    <label class="f">🧠 Your taste (learned by the AI. You can edit it.)</label><textarea class="field" id="sTaste" rows="6" placeholder="e.g. - I like dark colours\n- No bright red\n- Love white sneakers with everything">${esc(prefs.taste||"")}</textarea>
-    <div class="acts"><button class="btn" id="sSave">Save</button><button class="btn soft" id="sLearn">✨ Learn from my ratings</button></div>
-    <div class="acts"><a class="btn ghost wide" href="../" style="text-decoration:none">← Back to WhatsWork</a></div>
-    <p class="small muted" style="text-align:center">${esc(me.email||"")} · <button class="small" id="sOut" style="color:var(--bad);font-weight:700">Sign out</button></p>`, () => {
-    $("sSave").onclick = async () => {
-      const newLast = $("sLast").value || null;
-      if(newLast && newLast !== prefs.last_haircut) await sb.from("wear_haircuts").insert({ user_id:me.id, date:newLast, style:$("sStyle").value.trim()||null });
-      await savePrefs({ haircut_every:Math.max(7,Math.min(90,+$("sEvery").value||21)), last_haircut:newLast, haircut_style:$("sStyle").value.trim()||null,
-        repeat_gap:Math.max(1,Math.min(30,+$("sGap").value||7)), friday_eastern:$("sFri").checked, taste:$("sTaste").value.slice(0,3000) });
-      closeSheet(); rebuild(); render(); toast("Saved");
-    };
-    $("sLearn").onclick = async () => { $("sLearn").innerHTML = `<span class="spin"></span>`; await maybeLearn(true); openSettings(); };
-    $("sOut").onclick = async () => { await sb.auth.signOut(); location.reload(); };
-  });
 }
 
 /* ---------- upload + tagging ---------- */
@@ -765,9 +547,9 @@ $("filePick").onchange = async e => {
   render();
   if(newIds.length){ toast(`${newIds.length} added. The AI is tagging them…`); await tagQueue(newIds); }
 };
-async function shrink(file){
+async function shrink(file, max=1000){
   const bmp = await createImageBitmap(file).catch(async () => { const img = new Image(); img.src = URL.createObjectURL(file); await img.decode(); return img; });
-  const max = 1000, s = Math.min(1, max/Math.max(bmp.width, bmp.height));
+  const s = Math.min(1, max/Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas"); c.width = Math.round(bmp.width*s); c.height = Math.round(bmp.height*s);
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
   return await new Promise(r => c.toBlob(r, "image/jpeg", 0.84));
@@ -790,7 +572,7 @@ async function tagQueue(ids){
 }
 
 /* ---------- trips ---------- */
-function openTrip(pre){
+function openTrip(pre){ panel = null;
   sheet(`<h2>Plan a trip</h2>
     <label class="f">Where to</label><input class="field" id="tPlace" value="${esc(pre.title?pre.title.replace(/trip/i,"").trim():"")}" placeholder="e.g. Naran, Murree, Lahore, Skardu">
     <div class="two"><div><label class="f">From</label><input class="field" type="date" id="tStart" value="${pre.start||today()}"></div><div><label class="f">To</label><input class="field" type="date" id="tEnd" value="${pre.end||addDays(today(),3)}"></div></div>
@@ -808,7 +590,7 @@ function openTrip(pre){
         const { data, error } = await sb.from("wear_trips").insert({ user_id:me.id, place:loc.name+(loc.admin1&&loc.admin1!==loc.name?", "+loc.admin1:""), lat:loc.latitude, lon:loc.longitude, start_date:s, end_date:en, purpose:$("tWhy").value.trim()||null, weather }).select().single();
         if(error) throw error;
         trips.push(data); trips.sort((a,b)=>a.start_date<b.start_date?-1:1);
-        closeSheet(); tab="trips"; store.set("tab",tab); rebuild(); render();
+        rebuild(); openPanel("trips");
         packTrip(data.id);
       }catch(e){ $("tMsg").textContent = e.message; $("tGo").disabled = false; }
     };
@@ -849,6 +631,408 @@ async function runGaps(){
     const sh = await sb.from("wear_shopping").select("*").neq("status","dismissed").order("created_at",{ascending:false}); shop = sh.data||shop; toast("Done"); }
   catch(e){ toast("AI: "+e.message, 5000); }
   render();
+}
+
+/* ================= NEW UI ================= */
+let viewDate = null, stageMode = "3d", stage = null, stageLoading = null, panel = null, monthOff = 0;
+const stageEl = document.createElement("div"); stageEl.className = "stage3d";
+const RENDER_PROMPT = `Turn this clothing photo into a clean, realistic 3D product render of the exact same item. Keep the same colours, fabric, pattern, logo, print and details. Clothes: show them as if worn on an invisible mannequin (ghost mannequin), front view. Shoes and accessories: a neat 3/4 angle. Pure white background, soft studio shadow under it, sharp focus, square 1:1. No person, no hands, no text.`;
+function tryonPrompt(its, withMe){
+  return `${withMe?"The first photo is me. Keep my exact face, skin tone, hair, beard and body shape. ":""}Make a photorealistic full-body photo of ${withMe?"me":"a young Pakistani man"} wearing exactly the clothes in the ${withMe?"other ":""}photos: ${its.map(i=>i.name).join(", ")}. Keep their real colours, patterns, logos and fit. Show head to shoes, natural relaxed pose, standing in a clean modern studio with soft warm light. Portrait 3:4. No text.`;
+}
+const AV_DEFAULT = { skin:"#c9956b", hair:"fade", hairColor:"#141211", beard:"stubble", build:"average" };
+const avatarOf = () => ({ ...AV_DEFAULT, ...(prefs.avatar||{}) });
+
+async function ensureStage(){
+  if(stage) return stage;
+  if(!stageLoading) stageLoading = import("./avatar.js").then(m => { window.AV = m; stage = m.createStage(stageEl); return stage; }).catch(e => { stageEl.innerHTML = `<div class="stage-err">3D couldn't load on this device.</div>`; console.error(e); return null; });
+  return stageLoading;
+}
+function itemsWithUrls(ids){ return ids.map(byId).filter(Boolean).map(i=>({ ...i, _url: imgOf(i) })); }
+async function showOnStage(d){
+  const s = await ensureStage(); if(!s) return;
+  const o = plan[d]; s.setOutfit(itemsWithUrls(o?.item_ids||[]), avatarOf());
+}
+function mountStage(slotId){ const slot = $(slotId); if(slot && stageEl.parentNode !== slot) slot.appendChild(stageEl); }
+
+/* ---------- render ---------- */
+function render(){
+  if(!["today","closet","settings"].includes(tab)) tab = "today";
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on", b.dataset.t===tab));
+  const m = $("main"), top = m.scrollTop, same = m._tab===tab;
+  m.innerHTML = ({ today:todayHtml, closet:closetHtml, settings:settingsHtml })[tab]();
+  if(!same) m.querySelectorAll(".rise").forEach((e,i)=>e.style.setProperty("--d", (i*55)+"ms")); else m.querySelectorAll(".rise").forEach(e=>e.classList.add("now"));
+  wire(); if(same) m.scrollTop = top; m._tab = tab;
+  if(tab==="today"){ mountStage("stageSlot"); if(items.length) showOnStage(viewDate||today()); }
+  if(tab==="settings"){ mountStage("avSlot"); showOnStage(today()); }
+  tiltCards(m);
+  if(panel) refreshPanel();
+}
+$("nav").onclick = e => { const b=e.target.closest("button"); if(!b) return; tab=b.dataset.t; store.set("tab",tab); if(tab==="today") viewDate=null; $("main").scrollTop=0; render(); };
+
+function tiltCards(root){
+  root.querySelectorAll(".tilt").forEach(c=>{
+    c.onpointermove = e => { const r=c.getBoundingClientRect(), x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5; c.style.transform=`perspective(500px) rotateY(${x*18}deg) rotateX(${-y*18}deg) translateZ(6px)`; c.style.setProperty("--gx",(x+.5)*100+"%"); c.style.setProperty("--gy",(y+.5)*100+"%"); };
+    c.onpointerleave = () => { c.style.transform=""; };
+  });
+}
+const plate = (it, cls="") => `<span class="plate ${cls}">${imgOf(it)?`<img src="${esc(imgOf(it))}" alt="" loading="lazy">`:`<b class="noimg">${CAT_ICON[it?.category]||"👕"}</b>`}</span>`;
+const ORDER = ["eastern","formal","top","sports","outerwear","bottom","shoes","scarf","socks","accessory","other"];
+
+function todayHtml(){
+  if(!items.length) return `<section class="hero rise"><div class="eyebrow">WELCOME</div><h1 class="occ">Let's fill<br>your closet</h1>
+    <p class="muted">Photograph each piece on a plain background. You can pick many photos at once and the AI tags them.</p>
+    <button class="btn big glow" data-add="1">📸 Add photos</button></section>`;
+  const d = viewDate || today(), o = plan[d], s = saved[d], w = weatherFor(d), occ = occasionFor(d);
+  const its = (o?.item_ids||[]).map(byId).filter(Boolean).sort((a,b)=>ORDER.indexOf(a.category)-ORDER.indexOf(b.category));
+  const feel = ["","hot","warm","mild","chilly","cold"][warmthTarget(w)];
+  const look = s?.look_path && urls[s.look_path];
+  const untagged = items.filter(i=>!i.tagged).length;
+  const src = s?.source==="ai" ? "✨ AI pick" : s?.source==="manual" ? "✋ Your pick" : "Auto pick";
+  return `
+  ${d!==today()?`<button class="back rise" id="backToday">← Back to today</button>`:""}
+  <section class="hero rise">
+    <div class="eyebrow">${rel(d).toUpperCase()} · ${fmt(d,{weekday:"short",day:"numeric",month:"short"}).toUpperCase()}</div>
+    <h1 class="occ ${occ.big?"big":""}">${occ.big?"⭐ ":""}${esc(o?.occasion||occ.label)}</h1>
+    <div class="meta"><span class="pill">${WX_ICON(w.code)} ${Math.round(w.tmax)}° / ${Math.round(w.tmin)}° ${feel}</span>${w.place?`<span class="pill">📍 ${esc(w.place)}</span>`:""}<span class="pill gold">${src}</span></div>
+  </section>
+  ${aiBusy?`<div class="glass row rise"><span class="spin"></span><span class="small">AI is planning your week…</span></div>`:""}
+  ${untagged?`<div class="glass row rise"><span class="grow small">${untagged} item${untagged>1?"s":""} still need tagging</span><button class="btn sm soft" id="tagAll">Tag now</button></div>`:""}
+  <div class="stage-wrap rise">
+    <div class="seg floating"><button data-mode="3d" class="${stageMode==="3d"||!look?"on":""}">3D</button><button data-mode="photo" class="${stageMode==="photo"&&look?"on":""}">On me</button></div>
+    <div id="stageSlot" class="${stageMode==="photo"&&look?"hidden":""}"></div>
+    ${stageMode==="photo"&&look?`<img class="lookimg" src="${esc(look)}" alt="You in this outfit">`:""}
+    <div class="stage-acts">
+      <button class="ring ${s?.rating===1?"up":""}" data-rate="1" data-d="${d}" aria-label="Like">👍</button>
+      <button class="ring ${s?.rating===-1?"down":""}" data-rate="-1" data-d="${d}" aria-label="Dislike">👎</button>
+      <button class="ring" data-replan="${d}" aria-label="Another outfit">↻</button>
+    </div>
+    <div class="hint">drag to spin</div>
+    <div id="stageBusy" class="stage-busy hidden"><span class="spin"></span><b>Dressing you up…</b></div>
+  </div>
+  <div class="pieces rise">${its.map((it,i)=>`<button class="piece tilt" data-swap="${it.id}" data-d="${d}" style="--i:${i}">${plate(it)}<span class="pn">${esc(it.name)}</span><span class="pc">${CAT_ICON[it.category]} ${esc(CATS[it.category])}</span></button>`).join("")}</div>
+  ${o?.reason?`<p class="reason rise">${esc(o.reason)}</p>`:""}
+  <div class="cta rise">
+    <button class="btn big ${s?.status==="worn"?"soft":"glow"}" data-wore="${d}">${s?.status==="worn"?"✓ Worn":"✓ Wore it"}</button>
+    <button class="btn big ghost" id="tryOn">✨ See it on me</button>
+  </div>
+  <div class="cta rise"><button class="btn ghost" id="openWeek">📅 Week</button><button class="btn ghost" id="openMonth">🗓 Month</button></div>
+  ${haircutHtml()}
+  ${prefs.taste?`<div class="glass rise"><h3>🧠 Your taste, so far</h3><div class="taste">${esc(prefs.taste)}</div></div>`:`<p class="small muted rise" style="text-align:center;margin:20px 14px">Rate outfits 👍 / 👎 and swap pieces you don't like. I learn your taste and plan better.</p>`}`;
+}
+
+function haircutHtml(){
+  const h = haircutInfo();
+  if(h.unknown) return `<div class="glass rise"><h3>💈 Haircut</h3><p class="small muted" style="margin:0 0 10px">When was your last haircut? I'll remind you every ${h.every} days and before big events.</p><div class="row"><input type="date" class="field" id="hcDate" max="${today()}" value="${today()}"><button class="btn" id="hcSet">Save</button></div></div>`;
+  const pct = Math.min(1, h.age/h.every), col = h.left<=0?"#ff6b5e":h.left<=3?"#ffc93d":"#4fd197", r=28, c=2*Math.PI*r;
+  return `<div class="glass rise hc"><div class="ringc"><svg viewBox="0 0 70 70" width="70" height="70"><circle cx="35" cy="35" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="7"/><circle cx="35" cy="35" r="${r}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-pct)}" transform="rotate(-90 35 35)" style="filter:drop-shadow(0 0 6px ${col})"/></svg><b>${h.left<=0?"!":h.left}</b></div>
+    <div class="grow"><h3 style="margin:0 0 2px">💈 ${h.left<=0?"Haircut due now":h.left===1?"Haircut tomorrow":`Haircut in ${h.left} days`}</h3>
+    <div class="small muted">${fmt(h.rec,{weekday:"long",day:"numeric",month:"short"})}${h.why?` · before ${esc(h.why)}`:` · every ${h.every} days`}</div>
+    <div class="acts"><button class="btn sm soft" id="hcDone">✂️ Got it today</button></div></div></div>`;
+}
+
+function closetHtml(){
+  const counts = {}; items.forEach(i=>counts[i.category]=(counts[i.category]||0)+1);
+  const list = items.filter(i=>closetCat==="all"||i.category===closetCat).sort((a,b)=>ORDER.indexOf(a.category)-ORDER.indexOf(b.category)||(a.name||"").localeCompare(b.name||""));
+  const renders = items.filter(i=>i.orig_path).length;
+  return `<section class="hero rise"><div class="eyebrow">YOUR CLOSET</div><h1 class="occ">${items.length} pieces</h1>
+    <div class="meta"><span class="pill">🪄 ${renders} in 3D</span><span class="pill">${Object.keys(counts).length} types</span></div></section>
+    <div class="cta rise"><button class="btn big glow" data-add="1">📸 Add photos</button><button class="btn big ghost" id="addRenders">🪄 Add 3D renders</button></div>
+    <div id="upProg" class="rise"></div>
+    <details class="glass rise gem"><summary><b>🪄 Make 3D renders with your Gemini Pro</b><span class="small muted">tap to see how</span></summary>
+      <ol class="small steps"><li>Open any item below, tap <b>Send to Gemini</b>. It shares the photo and copies the prompt.</li><li>In the Gemini app, choose <b>Create image</b> (Nano Banana Pro), paste the prompt, send.</li><li>Save the picture. When you have a few, tap <b>Add 3D renders</b> above and pick them all. I match each one to the right item.</li></ol>
+      <div class="acts"><button class="btn sm soft" id="copyRender">📋 Copy prompt</button><a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini ↗</a></div></details>
+    <div class="chips rise"><button data-cat="all" class="${closetCat==="all"?"on":""}">All ${items.length}</button>${Object.keys(CATS).filter(c=>counts[c]).map(c=>`<button data-cat="${c}" class="${closetCat===c?"on":""}">${CAT_ICON[c]} ${CATS[c]} ${counts[c]}</button>`).join("")}</div>
+    <div class="grid">${list.map((it,i)=>`<button class="tile tilt rise" data-item="${it.id}">${plate(it)}<span class="pn">${it.tagged?esc(it.name):"⏳ tagging…"}</span>${it.is_special?`<span class="badge">⭐</span>`:it.status==="dhobi"?`<span class="badge">🧺</span>`:it.orig_path?`<span class="badge">3D</span>`:""}</button>`).join("")}</div>`;
+}
+
+function settingsHtml(){
+  const av = avatarOf(), A = window.AV;
+  const sw = (list, key, cur) => list.map(([n,c])=>`<button class="sw ${cur===c?"on":""}" data-av="${key}" data-v="${c}" title="${n}" style="background:${c}"></button>`).join("");
+  const ch = (list, key, cur) => list.map(([v,n])=>`<button class="chip ${cur===v?"on":""}" data-av="${key}" data-v="${v}">${n}</button>`).join("");
+  const me = prefs.me_photo_path && urls[prefs.me_photo_path];
+  return `<section class="hero rise"><div class="eyebrow">SETTINGS</div><h1 class="occ">You</h1></section>
+  <div class="glass rise"><h3>🧍 Your mannequin</h3>
+    <div class="avbox"><div id="avSlot"></div></div>
+    ${A?`<label class="f">Skin tone</label><div class="row wrap">${sw(A.SKINS,"skin",av.skin)}</div>
+    <label class="f">Hair</label><div class="chips">${ch(A.HAIRS,"hair",av.hair)}</div>
+    <label class="f">Hair colour</label><div class="row wrap">${sw(A.HAIRCOLS,"hairColor",av.hairColor)}</div>
+    <label class="f">Beard</label><div class="chips">${ch(A.BEARDS,"beard",av.beard)}</div>
+    <label class="f">Build</label><div class="chips">${ch(A.BUILDS,"build",av.build)}</div>`:`<div class="small muted"><span class="spin"></span> Loading 3D…</div>`}
+  </div>
+  <div class="glass rise"><h3>📸 Your photo for "See it on me"</h3>
+    <div class="row">${me?`<img class="mephoto" src="${esc(me)}" alt="">`:""}<p class="small muted grow" style="margin:0">One clear full-body photo, standing straight, good light. Only used to make try-on pictures.</p></div>
+    <div class="acts"><button class="btn sm soft" id="mePick">${me?"Change photo":"Add my photo"}</button></div></div>
+  <div class="glass rise list">
+    <button class="lrow" data-panel="trips"><span class="li-ic">🧳</span><span class="grow"><b>Trips</b><span class="small muted">${trips.length?`${trips.length} planned`:"Pack from your own clothes"}</span></span>›</button>
+    <button class="lrow" data-panel="shop"><span class="li-ic">🛍️</span><span class="grow"><b>Shopping gaps</b><span class="small muted">${shop.filter(s=>s.status==="want").length} to buy · barely worn</span></span>›</button>
+  </div>
+  <div class="glass rise"><h3>💈 Haircut</h3>
+    <div class="two"><div><label class="f">Every (days)</label><input class="field" type="number" id="sEvery" min="7" max="90" value="${prefs.haircut_every||21}"></div>
+    <div><label class="f">Last haircut</label><input class="field" type="date" id="sLast" max="${today()}" value="${prefs.last_haircut||""}"></div></div>
+    <label class="f">Usual style</label><input class="field" id="sStyle" value="${esc(prefs.haircut_style||"")}" placeholder="e.g. low fade"></div>
+  <div class="glass rise"><h3>🗓 Planning</h3>
+    <label class="f">Don't repeat a top within (days)</label><input class="field" type="number" id="sGap" min="1" max="30" value="${prefs.repeat_gap||7}">
+    <label class="toggle"><span><b>☪ Shalwar kameez on Fridays</b></span><input type="checkbox" id="sFri" ${prefs.friday_eastern?"checked":""}></label>
+    <label class="f">🧠 Your taste (learned by the AI, you can edit)</label><textarea class="field" id="sTaste" rows="6" placeholder="e.g. - I like dark colours&#10;- Love white sneakers">${esc(prefs.taste||"")}</textarea>
+    <div class="acts"><button class="btn glow" id="sSave">Save</button><button class="btn soft" id="sLearn">✨ Learn from my ratings</button></div></div>
+  <div class="cta rise"><a class="btn ghost" href="../" style="text-decoration:none">← WhatsWork</a><button class="btn ghost danger" id="sOut">Sign out</button></div>`;
+}
+
+/* ---------- wiring ---------- */
+function wire(){
+  const m = $("main");
+  m.onclick = async e => {
+    const b = e.target.closest("button,[data-day]"); if(!b) return; const ds = b.dataset;
+    if(ds.add) return $("filePick").click();
+    if(ds.mode){ stageMode = ds.mode; if(ds.mode==="photo" && !saved[viewDate||today()]?.look_path) return tryOn(); return render(); }
+    if(ds.swap) return openSwap(ds.d, ds.swap);
+    if(ds.rate) return rate(ds.d, +ds.rate);
+    if(ds.replan) return replan(ds.replan);
+    if(ds.wore) return wore(ds.wore);
+    if(ds.cat){ closetCat = ds.cat; return render(); }
+    if(ds.item) return openItem(ds.item);
+    if(ds.panel) return openPanel(ds.panel);
+    if(ds.av){ const av = { ...avatarOf(), [ds.av]: ds.v }; prefs.avatar = av; render(); clearTimeout(wire._t); wire._t = setTimeout(()=>savePrefs({ avatar: av }), 600); return; }
+  };
+  const on = (id, f) => { if($(id)) $(id).onclick = f; };
+  on("backToday", () => { viewDate = null; render(); });
+  on("tagAll", () => tagQueue(items.filter(i=>!i.tagged).map(i=>i.id)));
+  on("hcSet", () => setHaircut($("hcDate").value));
+  on("hcDone", () => setHaircut(today()));
+  on("tryOn", () => tryOn());
+  on("openWeek", openWeek); on("openMonth", () => { monthOff = 0; openMonth(); });
+  on("addRenders", () => $("renderPick").click());
+  on("copyRender", () => copy(RENDER_PROMPT, "Prompt copied 📋"));
+  on("mePick", () => $("mePickInput").click());
+  on("sSave", async () => {
+    const newLast = $("sLast").value || null;
+    if(newLast && newLast !== prefs.last_haircut) await sb.from("wear_haircuts").insert({ user_id:me.id, date:newLast, style:$("sStyle").value.trim()||null });
+    await savePrefs({ haircut_every:Math.max(7,Math.min(90,+$("sEvery").value||21)), last_haircut:newLast, haircut_style:$("sStyle").value.trim()||null,
+      repeat_gap:Math.max(1,Math.min(30,+$("sGap").value||7)), friday_eastern:$("sFri").checked, taste:$("sTaste").value.slice(0,3000) });
+    rebuild(); toast("Saved ✓");
+  });
+  on("sLearn", async () => { $("sLearn").innerHTML = `<span class="spin"></span>`; await maybeLearn(true); render(); });
+  on("sOut", async () => { await sb.auth.signOut(); location.reload(); });
+  if(tab==="settings" && !window.AV) ensureStage().then(()=>{ if(tab==="settings") render(); });
+}
+function copy(t, msg){ (navigator.clipboard?.writeText(t) || Promise.reject()).then(()=>toast(msg)).catch(()=>{ prompt("Copy this:", t); }); }
+
+/* ---------- sheets ---------- */
+function sheet(html, onWire){
+  document.querySelectorAll("#sheetRoot > *").forEach(n=>n.remove());
+  $("sheetRoot").innerHTML = `<div id="sheetBg"><div id="sheet"><div class="grab"></div>${html}</div></div>`;
+  requestAnimationFrame(()=>$("sheetBg")?.classList.add("in"));
+  $("sheetBg").onclick = e => { if(e.target.id==="sheetBg") closeSheet(); };
+  onWire && onWire($("sheet"));
+  tiltCards($("sheet"));
+}
+const closeSheet = () => { panel = null; const bg=$("sheetBg"); if(!bg) return; bg.id = ""; const sh = bg.querySelector("#sheet"); if(sh) sh.id = "sheetOld"; bg.classList.remove("in"); bg.style.pointerEvents = "none"; setTimeout(()=>bg.remove(), 260); };
+
+function openWeek(){
+  const days=[...Array(7)].map((_,n)=>addDays(today(),n));
+  sheet(`<h2>This week</h2><p class="small muted" style="margin:0 0 8px">Tap a day to see it on the mannequin.</p>${days.map((d,i)=>{ const o=plan[d], occ=occasionFor(d), w=weatherFor(d), s=saved[d];
+    const its=(o?.item_ids||[]).map(byId).filter(Boolean).sort((a,b)=>ORDER.indexOf(a.category)-ORDER.indexOf(b.category)).slice(0,4);
+    return `<button class="dayrow" data-go="${d}" style="--i:${i}"><span class="dnum"><small>${WD[wday(d)]}</small><b>${parse(d).getDate()}</b></span>
+      <span class="grow"><b class="ell">${occ.big?"⭐ ":""}${esc(occ.label)}</b><span class="small muted">${WX_ICON(w.code)} ${Math.round(w.tmax)}°/${Math.round(w.tmin)}°${s?.source==="ai"?" · ✨":""}${s?.rating===1?" · 👍":s?.rating===-1?" · 👎":""}${s?.status==="worn"?" · worn":""}</span></span>
+      <span class="minis">${its.map(it=>plate(it,"mini")).join("")}</span></button>`; }).join("")}
+    <div class="acts"><button class="btn glow wide" id="aiWeek" ${aiBusy?"disabled":""}>✨ Re-plan the week with AI</button></div>`, el => {
+    el.onclick = e => { const b=e.target.closest("[data-go]"); if(b){ viewDate = b.dataset.go===today()?null:b.dataset.go; stageMode="3d"; closeSheet(); tab="today"; render(); $("main").scrollTop=0; } };
+    $("aiWeek").onclick = () => { closeSheet(); dailyAI(true); };
+  });
+}
+function openMonth(){
+  const base = parse(today()); const first = new Date(base.getFullYear(), base.getMonth()+monthOff, 1), y=first.getFullYear(), mo=first.getMonth();
+  const n = new Date(y, mo+1, 0).getDate(), lead=(first.getDay()+6)%7;
+  let cells = ["M","T","W","T","F","S","S"].map(x=>`<span class="wd">${x}</span>`).join("") + "<span></span>".repeat(lead);
+  for(let i=1;i<=n;i++){ const d=`${y}-${pad(mo+1)}-${pad(i)}`;
+    if(d<today() || !plan[d]){ cells += `<span class="past">${i}</span>`; continue; }
+    const occ=occasionFor(d), mi=mainItem(plan[d]);
+    cells += `<button data-go="${d}" class="${occ.big?"big":""} ${d===today()?"today":""}"><span class="n">${i}</span>${mi?plate(mi,"cal"):""}</button>`; }
+  sheet(`<div class="row" style="margin-bottom:10px"><button class="ring sm" id="mPrev" ${monthOff<=0?"disabled":""}>‹</button><h2 class="grow" style="text-align:center;margin:0">${first.toLocaleDateString("en-GB",{month:"long",year:"numeric"})}</h2><button class="ring sm" id="mNext" ${monthOff>=11?"disabled":""}>›</button></div>
+    <p class="small muted" style="margin:0 0 8px;text-align:center">⭐ big days get your best pieces · usually ${CLIMATE[mo][0]}°/${CLIMATE[mo][1]}° this month</p>
+    <div class="mgrid">${cells}</div>`, el => {
+    el.onclick = e => { const b=e.target.closest("[data-go]"); if(b){ viewDate = b.dataset.go===today()?null:b.dataset.go; stageMode="3d"; closeSheet(); tab="today"; render(); $("main").scrollTop=0; } };
+    $("mPrev").onclick = () => { monthOff=Math.max(0,monthOff-1); openMonth(); }; $("mNext").onclick = () => { monthOff=Math.min(11,monthOff+1); openMonth(); };
+  });
+}
+function openSwap(d, id){
+  const cur = byId(id); if(!cur) return;
+  const occ = occasionFor(d), wt = warmthTarget(weatherFor(d));
+  const alts = items.filter(i=>i.category===cur.category && i.id!==id && i.status!=="retired")
+    .map(i=>({ i, s:(i.score||0) - Math.abs(i.formality-occ.formal) - Math.abs(i.warmth-wt)*0.6 - (i.is_special&&!occ.big?3:0) })).sort((a,b)=>b.s-a.s).map(x=>x.i);
+  sheet(`<h2>Swap ${esc(cur.name)}</h2><p class="small muted" style="margin:0 0 10px">Best fits for ${esc(rel(d).toLowerCase())} first. I remember what you pick.</p>
+    <div class="grid">${alts.map(a=>`<button class="tile tilt" data-pick="${a.id}">${plate(a)}<span class="pn">${esc(a.name)}</span></button>`).join("") || `<div class="empty" style="grid-column:1/-1">No other ${esc(CATS[cur.category].toLowerCase())} yet.</div>`}</div>
+    <div class="acts"><button class="btn ghost danger" data-remove="1">Remove from outfit</button></div>`, el => {
+    el.onclick = async e => { const b=e.target.closest("button"); if(!b) return;
+      const o = plan[d]; let ids = o.item_ids.slice(), note;
+      if(b.dataset.pick){ ids = ids.map(x=>x===id?b.dataset.pick:x); note = `swapped ${cur.name} for ${byId(b.dataset.pick).name}`; await bumpScores([id],-0.3); await bumpScores([b.dataset.pick],0.3); }
+      else if(b.dataset.remove){ ids = ids.filter(x=>x!==id); note = `removed ${cur.name}`; await bumpScores([id],-0.2); }
+      else return;
+      const fb = [saved[d]?.feedback, note].filter(Boolean).join("; ").slice(-400);
+      plan[d] = { ...o, item_ids:ids };
+      closeSheet();
+      await saveOutfit(d, { item_ids:ids, source:"manual", feedback:fb, look_path:null });
+      rebuild(); render(); maybeLearn();
+    };
+  });
+}
+function openItem(id){
+  const it = byId(id); if(!it) return;
+  sheet(`<div class="itemhero tilt">${plate(it,"xl")}</div>
+    <label class="f">Name</label><input class="field" id="iName" value="${esc(it.name)}">
+    <div class="two"><div><label class="f">Type</label><select class="field" id="iCat">${Object.keys(CATS).map(c=>`<option value="${c}" ${it.category===c?"selected":""}>${CAT_ICON[c]} ${CATS[c]}</option>`).join("")}</select></div>
+      <div><label class="f">Kind</label><input class="field" id="iSub" value="${esc(it.subtype||"")}" placeholder="polo, jeans, kurta…"></div></div>
+    <label class="f">Colours</label><input class="field" id="iCol" value="${esc((it.colors||[]).join(", "))}">
+    <div class="two"><div><label class="f">Dressy <b id="fV">${it.formality}</b>/5</label><input type="range" min="1" max="5" id="iForm" value="${it.formality}"></div>
+      <div><label class="f">Warm <b id="wV">${it.warmth}</b>/5</label><input type="range" min="1" max="5" id="iWarm" value="${it.warmth}"></div></div>
+    <label class="toggle"><span><b>⭐ Save for big days</b><span class="small muted">Only for events, Eid, weddings</span></span><input type="checkbox" id="iSpec" ${it.is_special?"checked":""}></label>
+    <label class="toggle"><span><b>🧺 At the dhobi</b><span class="small muted">Left out of the next few days</span></span><input type="checkbox" id="iDhobi" ${it.status==="dhobi"?"checked":""}></label>
+    <p class="small muted">Worn ${it.times_worn||0} times${it.last_worn?`, last on ${fmt(it.last_worn,{day:"numeric",month:"short"})}`:""}${it.notes?`<br>💡 ${esc(it.notes)}`:""}</p>
+    <div class="glass inner"><b>🪄 3D render</b><div class="acts"><button class="btn sm glow" id="iGem">Send to Gemini</button><button class="btn sm ghost" id="iRep">Upload render</button>${it.orig_path?`<button class="btn sm ghost" id="iOrig">Use original photo</button>`:""}</div></div>
+    <div class="acts"><button class="btn glow" id="iSave">Save</button><button class="btn ghost" id="iRetag">✨ Re-tag</button><button class="btn ghost danger" id="iDel">Delete</button></div>`, el => {
+    $("iForm").oninput = e => $("fV").textContent = e.target.value; $("iWarm").oninput = e => $("wV").textContent = e.target.value;
+    $("iSave").onclick = async () => {
+      const p = { name:$("iName").value.trim().slice(0,80)||"Item", category:$("iCat").value, subtype:$("iSub").value.trim().slice(0,40)||null,
+        colors:$("iCol").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean).slice(0,3), formality:+$("iForm").value, warmth:+$("iWarm").value,
+        is_special:$("iSpec").checked, status:$("iDhobi").checked?"dhobi":"clean", tagged:true };
+      p.style = p.category==="eastern"?"eastern":p.category==="formal"?"formal":p.category==="sports"?"sports":"western";
+      const { error } = await sb.from("wear_items").update(p).eq("id",id); if(error) return toast(error.message);
+      Object.assign(it, p); closeSheet(); rebuild(); render(); toast("Saved ✓");
+    };
+    $("iRetag").onclick = async () => { closeSheet(); await tagQueue([id]); };
+    $("iGem").onclick = () => shareToGemini([it], RENDER_PROMPT);
+    $("iRep").onclick = () => { replaceFor = id; $("renderPick").removeAttribute("multiple"); $("renderPick").click(); };
+    if($("iOrig")) $("iOrig").onclick = async () => { await sb.from("wear_items").update({ photo_path:it.orig_path, orig_path:null }).eq("id",id); it.photo_path=it.orig_path; it.orig_path=null; await signUrls(); closeSheet(); render(); };
+    $("iDel").onclick = async () => { if(!confirm(`Delete ${it.name}?`)) return;
+      await sb.from("wear_items").delete().eq("id",id); const rm=[it.photo_path,it.orig_path].filter(Boolean); if(rm.length) await sb.storage.from("wardrobe").remove(rm);
+      items = items.filter(x=>x.id!==id); closeSheet(); rebuild(); render(); toast("Deleted"); };
+  });
+}
+
+/* ---------- Trips + Shop panels (live in Settings) ---------- */
+function openPanel(kind){ panel = kind; sheet(`<div id="panelBody"></div>`); refreshPanel(); }
+function refreshPanel(){
+  const pb = $("panelBody"); if(!pb){ panel = null; return; }
+  pb.innerHTML = panel==="trips" ? tripsHtml() : shopHtml();
+  tiltCards(pb);
+  pb.onclick = async e => {
+    const b = e.target.closest("button"); if(!b) return; const ds = b.dataset;
+    if(b.id==="tripAdd") return openTrip({});
+    if(b.id==="gapsGo") return runGaps();
+    if(b.id==="wantAdd"){ const v=$("wantNew").value.trim(); if(!v) return; const { data } = await sb.from("wear_shopping").insert({ user_id:me.id, title:v.slice(0,120), source:"manual", priority:"normal" }).select().single(); if(data) shop.unshift(data); return refreshPanel(); }
+    if(ds.trippack) return packTrip(ds.trippack, b);
+    if(ds.tripdel){ if(!confirm("Delete this trip?")) return; await sb.from("wear_trips").delete().eq("id",ds.tripdel); trips=trips.filter(x=>x.id!==ds.tripdel); rebuild(); return refreshPanel(); }
+    if(ds.tripsugg) return openTrip(JSON.parse(ds.tripsugg));
+    if(ds.item){ return openItem(ds.item); }
+    if(ds.bought||ds.dismiss){ const id=ds.bought||ds.dismiss, st=ds.bought?"bought":"dismissed"; await sb.from("wear_shopping").update({ status:st }).eq("id",id); const s=shop.find(x=>x.id===id); if(s) s.status=st; if(st==="dismissed") shop=shop.filter(x=>x.id!==id); toast(st==="bought"?"Nice. Add its photo in the Closet 📸":"Removed"); return refreshPanel(); }
+  };
+  pb.onchange = e => { const c = e.target; if(c.dataset.pk){ const k="pk."+c.dataset.pk, v=store.get(k,{}); v[c.dataset.pid]=c.checked; store.set(k,v); c.closest(".check").classList.toggle("done",c.checked); } };
+}
+function tripsHtml(){
+  const t = today(), seen = new Set(trips.map(x=>x.start_date)), sugg = [], seenT = new Set();
+  events.filter(e=>TRIPWORD.test(e.title)).forEach(e=>{ const start=e.date, end=e.repeat_until||e.date;
+    if(end < t || seen.has(start) || seenT.has(e.title)) return; seenT.add(e.title); sugg.push({ title:e.title.replace(/🧳\s*/,""), start, end }); });
+  return `<div class="row"><h2 class="grow">🧳 Trips</h2><button class="btn sm glow" id="tripAdd">+ Plan a trip</button></div>
+    ${sugg.map(s=>`<div class="glass inner row"><span class="grow"><b>${esc(s.title)}</b><div class="small muted">From your calendar · ${fmt(s.start,{day:"numeric",month:"short"})}${s.end!==s.start?" – "+fmt(s.end,{day:"numeric",month:"short"}):""}</div></span><button class="btn soft sm" data-tripsugg='${esc(JSON.stringify(s))}'>Pack for it</button></div>`).join("")}
+    ${trips.length?trips.map(tr=>tripCard(tr)).join(""):`<p class="small muted">Add a trip and I'll check the weather there, pack from your own clothes, and tell you what you still need to buy.</p>`}`;
+}
+function tripCard(tr){
+  const p = tr.packing, wxs = tr.weather||[], done = store.get("pk."+tr.id, {});
+  const lo = wxs.length?Math.round(Math.min(...wxs.map(x=>x.tmin))):null, hi = wxs.length?Math.round(Math.max(...wxs.map(x=>x.tmax))):null;
+  return `<div class="glass inner"><div class="row"><div class="grow"><b style="font-size:16px">${esc(tr.place)}</b><div class="small muted">${fmt(tr.start_date,{day:"numeric",month:"short"})} – ${fmt(tr.end_date,{day:"numeric",month:"short"})}${lo!=null?` · ${lo}° to ${hi}°${wxs.some(x=>x.estimate)?" (last year)":""}`:""}${tr.purpose?` · ${esc(tr.purpose)}`:""}</div></div><button class="ring sm" data-tripdel="${tr.id}">✕</button></div>
+    ${!p?`<div class="acts"><button class="btn glow wide" data-trippack="${tr.id}">✨ Make my packing list</button></div>`:`
+      <div style="margin-top:8px">${(p.pack||[]).map(x=>{ const it=byId(x.id); if(!it) return ""; return `<label class="check ${done[x.id]?"done":""}"><input type="checkbox" data-pk="${tr.id}" data-pid="${x.id}" ${done[x.id]?"checked":""}>${plate(it,"mini")}<span class="t grow"><b>${esc(it.name)}</b><div class="small muted">${esc(x.why||"")}</div></span></label>`; }).join("")}</div>
+      ${(p.to_buy||[]).length?`<h3 style="margin-top:12px">🛍️ Still need</h3>${p.to_buy.map(b=>`<div class="small" style="margin:4px 0"><span class="prio ${b.priority}">${b.priority}</span> <b>${esc(b.title)}</b> <span class="muted">· ${esc(b.reason)}</span></div>`).join("")}`:""}
+      ${(p.tips||[]).length?`<h3 style="margin-top:12px">💡 Tips</h3>${p.tips.map(x=>`<div class="small" style="margin:3px 0">• ${esc(x)}</div>`).join("")}`:""}
+      <div class="acts"><button class="btn ghost sm" data-trippack="${tr.id}">↻ Redo list</button></div>`}</div>`;
+}
+function shopHtml(){
+  const wants = shop.filter(s=>s.status==="want"), t = today();
+  const unused = items.filter(i=>{ const age=diff(i.created_at.slice(0,10),t); return (i.times_worn||0)===0 ? age>30 : (i.last_worn && diff(i.last_worn,t)>60); });
+  return `<div class="row"><h2 class="grow">🛍️ Shopping gaps</h2><button class="btn sm glow" id="gapsGo">✨ Check wardrobe</button></div>
+    ${gapsInfo?.summary?`<p class="small">${esc(gapsInfo.summary)}</p>`:""}
+    <div class="glass inner">${wants.length?wants.map(s=>`<div class="li"><div class="grow"><span class="prio ${s.priority}">${s.priority}</span> <b>${esc(s.title)}</b><div class="small muted">${esc(s.reason||"")}</div></div><button class="btn soft sm" data-bought="${s.id}">Bought</button><button class="ring sm" data-dismiss="${s.id}">✕</button></div>`).join(""):`<p class="small muted" style="margin:0">Tap “Check wardrobe” and the AI looks for what's missing: winter layers, shoes for each style, Eid wear, trip gear.</p>`}
+      <div class="row" style="margin-top:10px"><input class="field" id="wantNew" placeholder="Add something you want to buy"><button class="btn sm" id="wantAdd">Add</button></div></div>
+    <h3 style="margin-top:16px">Barely worn</h3>
+    ${unused.length?`<p class="small muted" style="margin:0 0 8px">Not worn in 2+ months, or never. I'll try to fit these into your plan.</p><div class="grid">${unused.map(it=>`<button class="tile tilt" data-item="${it.id}">${plate(it)}<span class="pn">${esc(it.name)}</span></button>`).join("")}</div>`:`<p class="small muted">Everything is getting worn. 👌</p>`}`;
+}
+
+/* ---------- try-on ---------- */
+async function tryOn(){
+  const d = viewDate || today();
+  if(!saved[d]) await saveOutfit(d, {});
+  if(!saved[d]) return;
+  const busy = $("stageBusy"); busy?.classList.remove("hidden");
+  try{
+    const r = await ai("tryon", { date:d });
+    if(r.path){ saved[d].look_path = r.path; const { data } = await sb.storage.from("wardrobe").createSignedUrl(r.path, 3600*12); if(data) urls[r.path] = data.signedUrl; stageMode = "photo"; toast("Here you are ✨"); busy?.classList.add("hidden"); return render(); }
+    busy?.classList.add("hidden"); geminiFallback(d, r.error);
+  }catch(e){ busy?.classList.add("hidden"); geminiFallback(d, e.message); }
+}
+function geminiFallback(d, why){
+  const its = (plan[d]?.item_ids||[]).map(byId).filter(Boolean), hasMe = !!prefs.me_photo_path;
+  const pr = tryonPrompt(its, hasMe);
+  sheet(`<h2>✨ Make it in your Gemini app</h2>
+    <p class="small muted" style="margin:0 0 10px">Google didn't allow pictures on your API key${why?` (${esc(String(why).slice(0,90))})`:""}. Your Gemini Pro app can make it instead:</p>
+    <ol class="small steps"><li>Tap <b>Send to Gemini</b>. It shares ${hasMe?"your photo and ":""}the ${its.length} clothes photos. Pick the Gemini app.</li><li>Paste the prompt (already copied). Choose <b>Create image</b>, send.</li><li>Save the picture, come back, tap <b>Upload the picture</b>.</li></ol>
+    ${hasMe?"":`<p class="small" style="color:var(--gold)">Tip: add your own photo in Settings so it looks like you.</p>`}
+    <div class="acts"><button class="btn glow" id="gShare">📤 Send to Gemini</button><button class="btn ghost" id="gCopy">📋 Copy prompt</button></div>
+    <div class="acts"><button class="btn soft wide" id="gUp">⬆️ Upload the picture</button></div>`, () => {
+    $("gShare").onclick = () => shareToGemini(its, pr, hasMe);
+    $("gCopy").onclick = () => copy(pr, "Prompt copied 📋");
+    $("gUp").onclick = () => { lookFor = d; $("lookPick").click(); };
+  });
+}
+async function shareToGemini(its, text, withMe=false){
+  copy(text, "Prompt copied. Paste it in Gemini 📋");
+  try{
+    const srcs = []; if(withMe && prefs.me_photo_path) srcs.push(urls[prefs.me_photo_path]);
+    its.forEach(i=>{ if(imgOf(i)) srcs.push(imgOf(i)); });
+    const files = await Promise.all(srcs.filter(Boolean).map(async (u,n)=>{ const b = await (await fetch(u)).blob(); return new File([b], `whatswear-${n+1}.jpg`, { type:b.type||"image/jpeg" }); }));
+    if(navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, text });
+    else { window.open("https://gemini.google.com/app","_blank"); toast("Attach the photos in Gemini and paste the prompt", 5000); }
+  }catch(e){ if(e.name!=="AbortError") window.open("https://gemini.google.com/app","_blank"); }
+}
+
+/* ---------- extra uploads: renders, my photo, look pictures ---------- */
+let replaceFor = null, lookFor = null;
+$("renderPick").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ""; $("renderPick").setAttribute("multiple",""); if(!files.length) return;
+  const target = replaceFor; replaceFor = null;
+  if(target){ closeSheet(); const it = byId(target); const path = await uploadImg(files[0], "r"); if(!path) return;
+    await sb.from("wear_items").update({ photo_path:path, orig_path:it.orig_path||it.photo_path }).eq("id",target); it.orig_path = it.orig_path||it.photo_path; it.photo_path = path; toast("3D render added 🪄"); rebuild(); return render(); }
+  if(tab!=="closet"){ tab="closet"; render(); }
+  const res = [];
+  for(let i=0;i<files.length;i++){
+    if($("upProg")) $("upProg").innerHTML = `<div class="glass"><div class="small">🪄 Matching render ${i+1} of ${files.length}…</div><div class="prog"><i style="width:${Math.round(i/files.length*100)}%"></i></div></div>`;
+    const path = await uploadImg(files[i], "r"); if(!path) continue;
+    let r = { id:null, sure:0, what:"" }; try{ r = await ai("match", { path }); }catch(err){ toast("AI: "+err.message); }
+    res.push({ path, ...r });
+    if(r.id && r.sure >= 60){ const it = byId(r.id); if(it){ await sb.from("wear_items").update({ photo_path:path, orig_path:it.orig_path||it.photo_path }).eq("id",it.id); it.orig_path = it.orig_path||it.photo_path; it.photo_path = path; } }
+  }
+  if($("upProg")) $("upProg").innerHTML = "";
+  rebuild(); render();
+  const unmatched = res.filter(r=>!(r.id && r.sure>=60));
+  sheet(`<h2>🪄 Renders added</h2><p class="small muted">${res.length-unmatched.length} matched automatically${unmatched.length?`, ${unmatched.length} need you to pick the item`:""}.</p>
+    ${res.filter(r=>r.id && r.sure>=60).map(r=>`<div class="check">${plate({ photo_path:r.path, category:"top" },"mini")}<span class="grow small">→ <b>${esc(byId(r.id)?.name||"")}</b></span></div>`).join("")}
+    ${unmatched.map((r,k)=>`<div class="check">${plate({ photo_path:r.path, category:"top" },"mini")}<select class="field" data-um="${k}"><option value="">Which item is this? ${r.what?`(looks like: ${esc(r.what)})`:""}</option>${items.map(i=>`<option value="${i.id}" ${r.id===i.id?"selected":""}>${esc(i.name)}</option>`).join("")}</select></div>`).join("")}
+    <div class="acts"><button class="btn glow wide" id="umSave">Done</button></div>`, () => {
+    $("umSave").onclick = async () => {
+      for(const sel of document.querySelectorAll("[data-um]")){ if(!sel.value) continue; const r = unmatched[+sel.dataset.um], it = byId(sel.value);
+        await sb.from("wear_items").update({ photo_path:r.path, orig_path:it.orig_path||it.photo_path }).eq("id",it.id); it.orig_path = it.orig_path||it.photo_path; it.photo_path = r.path; }
+      closeSheet(); rebuild(); render();
+    };
+  });
+};
+$("mePickInput").onchange = async e => { const f = e.target.files[0]; e.target.value=""; if(!f) return; toast("Uploading…"); const path = await uploadImg(f, "me", 1400); if(!path) return; await savePrefs({ me_photo_path:path }); toast("Photo saved ✓"); render(); };
+$("lookPick").onchange = async e => { const f = e.target.files[0]; e.target.value=""; if(!f || !lookFor) return; const d = lookFor; lookFor = null; closeSheet(); const path = await uploadImg(f, "looks", 1400); if(!path) return;
+  await saveOutfit(d, { look_path:path }); stageMode = "photo"; toast("Looking good ✨"); render(); };
+async function uploadImg(file, folder, max=1000){
+  try{ const blob = await shrink(file, max); const path = `${me.id}/${folder}/${crypto.randomUUID()}.jpg`;
+    const up = await sb.storage.from("wardrobe").upload(path, blob, { contentType:"image/jpeg" }); if(up.error) throw up.error;
+    urls[path] = URL.createObjectURL(blob); return path; }
+  catch(err){ toast("Upload failed: "+(err.message||err)); return null; }
 }
 
 if("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(()=>{});

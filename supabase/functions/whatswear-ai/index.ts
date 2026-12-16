@@ -225,6 +225,70 @@ async function gaps(uid: string) {
   return { to_buy, unused: (out.unused || []).map((k: any) => w.key[String(k).trim()]).filter(Boolean), summary: String(out.summary || "").slice(0, 400) };
 }
 
+
+// ---------- helpers for photos ----------
+async function readPhoto(path: string) {
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/authenticated/wardrobe/${String(path).split("/").map(encodeURIComponent).join("/")}`, { headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY } });
+  if (!r.ok) throw new Error("Couldn't read a photo");
+  return { mime: r.headers.get("content-type") || "image/jpeg", data: b64(new Uint8Array(await r.arrayBuffer())) };
+}
+async function writePhoto(path: string, bytes: Uint8Array, mime: string) {
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/wardrobe/${path.split("/").map(encodeURIComponent).join("/")}`, {
+    method: "POST", headers: { Authorization: `Bearer ${SERVICE_KEY}`, apikey: SERVICE_KEY, "Content-Type": mime, "x-upsert": "true" }, body: bytes });
+  if (!r.ok) throw new Error("Couldn't save the picture: " + (await r.text()).slice(0, 200));
+}
+
+// ---------- MATCH a 3D render to an item in the closet ----------
+const MATCH_SYSTEM = `You match a clean product render of one clothing item to the same item in a wardrobe list.
+Answer ONLY with JSON: {"item": "i7" or null, "sure": 0-100, "what": "short name of what the render shows"}
+Pick the item with the same type, colours and details (stripes, logos, wash, collar). If nothing in the list is clearly the same piece, answer null.`;
+async function match(uid: string, path: string) {
+  if (!String(path).startsWith(uid + "/")) throw new Error("Not your file");
+  const st = await aiSettings(uid);
+  const w = await wardrobe(uid, false);
+  const img = await readPhoto(path);
+  const out = await ask(st, MATCH_SYSTEM, `Wardrobe:\n${w.text}\n\nWhich item is this render?`, [img], 0.1);
+  const id = out.item ? w.key[String(out.item).trim()] : null;
+  return { id: id || null, sure: Math.max(0, Math.min(100, Number(out.sure) || 0)), what: String(out.what || "").slice(0, 80) };
+}
+
+// ---------- TRY-ON picture with the image model ----------
+const IMAGE_MODELS = ["gemini-3.1-flash-image-preview", "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview"];
+async function tryon(uid: string, date: string) {
+  const [st] = await sql`select api_key, provider from private.ai_settings where user_id = ${uid}`;
+  if (!st?.api_key || st.provider !== "gemini") throw new Error("Try-on pictures need a Gemini key in WhatsWork Settings.");
+  const [p] = await sql`select me_photo_path from public.wear_prefs where user_id = ${uid}`;
+  const [o] = await sql`select item_ids from public.wear_outfits where user_id = ${uid} and date = ${date}`;
+  if (!o?.item_ids?.length) throw new Error("No outfit saved for that day yet.");
+  const its = await sql`select id, name, category, photo_path from public.wear_items where user_id = ${uid} and id = any(${o.item_ids}::uuid[])`;
+  const parts: any[] = [];
+  let text = "Create one photorealistic full-body fashion photo, 3:4 portrait, of ";
+  if (p?.me_photo_path) { parts.push({ inline_data: await readPhoto(p.me_photo_path).then((x) => ({ mime_type: x.mime, data: x.data })) }); text += "the man in the first image (keep his exact face, skin tone, hair, beard and body) "; }
+  else text += "a young South Asian man ";
+  text += "standing in a clean modern studio with soft light, wearing exactly these clothes from the next images, keeping their real colours, patterns, logos and fit: ";
+  text += (its as any[]).map((i, n) => `${n + 1}. ${i.name}`).join("; ") + ". Natural pose, head to shoes visible, no text.";
+  for (const it of its as any[]) { if (!it.photo_path) continue; const x = await readPhoto(it.photo_path); parts.push({ inline_data: { mime_type: x.mime, data: x.data } }); }
+  parts.unshift({ text });
+  let lastErr = "";
+  for (const model of IMAGE_MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": st.api_key },
+      body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["IMAGE", "TEXT"] } }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { lastErr = `${model}: ${j?.error?.message ?? r.status}`; if (r.status === 404 || r.status === 400) continue; if (r.status === 429 || r.status === 403) continue; continue; }
+    const img = (j.candidates?.[0]?.content?.parts ?? []).find((x: any) => x.inline_data || x.inlineData);
+    if (!img) { lastErr = `${model}: no picture came back`; continue; }
+    const d = img.inline_data || img.inlineData;
+    const bytes = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
+    const path = `${uid}/looks/${date}-${crypto.randomUUID().slice(0, 8)}.png`;
+    await writePhoto(path, bytes, d.mime_type || d.mimeType || "image/png");
+    await sql`update public.wear_outfits set look_path = ${path}, updated_at = now() where user_id = ${uid} and date = ${date}`;
+    return { path, model };
+  }
+  return { blocked: true, error: lastErr.slice(0, 400) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -237,6 +301,8 @@ Deno.serve(async (req) => {
       if (body.action === "learn") return json(await learn(uid));
       if (body.action === "trip") return json(await trip(uid, body));
       if (body.action === "gaps") return json(await gaps(uid));
+      if (body.action === "match") return json(await match(uid, String(body.path || "")));
+      if (body.action === "tryon") return json(await tryon(uid, String(body.date || "").slice(0, 10)));
       return json({ error: "unknown action" }, 400);
     } catch (e: any) { return json({ error: String(e?.message ?? e).slice(0, 500) }); }
   } catch (e: any) { return json({ error: String(e?.message ?? e) }, 500); }
