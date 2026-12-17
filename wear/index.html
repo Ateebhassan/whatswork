@@ -355,12 +355,13 @@ function occasionFor(d){
 const sub = it => (it.subtype||"").toLowerCase() + " " + (it.name||"").toLowerCase();
 const isNeutral = it => (it.colors||[]).length===0 || NEUTRAL.test((it.colors||[])[0]||"");
 const patterned = it => it.pattern && !/plain|solid/i.test(it.pattern);
-function buildOutfit(d, used, seed=0){
+function buildOutfit(d, used, seed=0, avoid=null){
   const occ = occasionFor(d), w = weatherFor(d), wt = warmthTarget(w), gap = prefs.repeat_gap||7;
   const near = diff(today(), d) <= 2;
   const pool = items.filter(i => i.status!=="retired" && !(near && i.status==="dhobi"));
   const allowSpecial = occ.big;
   const score = (it, extra=0) => {
+    if(avoid && avoid.has(it.id)) extra -= ["top","eastern","formal","sports","outerwear","bottom"].includes(it.category) ? 14 : 4;
     let s = (it.score||0)*1.5 - Math.abs((it.formality||2) - occ.formal)*2 + extra;
     if(it.is_special) s += allowSpecial ? 3 : -100;
     const last = used[it.id];
@@ -479,7 +480,18 @@ async function wore(d){
   for(const id of o.item_ids){ const it=byId(id); if(!it) continue; it.times_worn=(it.times_worn||0)+1; it.last_worn=d; await sb.from("wear_items").update({ times_worn:it.times_worn, last_worn:d }).eq("id",id); }
   toast("Logged as worn ✓"); rebuild(); render();
 }
-async function replan(d){ seeds[d]=(seeds[d]||0)+1; const used={}; const o = buildOutfit(d, usedBefore(d), seeds[d]); plan[d]=o; await saveOutfit(d, { item_ids:o.item_ids, reason:o.reason, occasion:o.occasion, source:"auto", rating:null, look_path:null }); rebuild(); render(); }
+async function replan(d){
+  seeds[d]=(seeds[d]||0)+1;
+  const cur = plan[d]?.item_ids||[], avoid = new Set([...(replan.seen?.[d]||[]), ...cur]);
+  (replan.seen = replan.seen||{})[d] = [...avoid].slice(-30);
+  let o = buildOutfit(d, usedBefore(d), seeds[d], avoid);
+  if(!o.item_ids.length || o.item_ids.join()===cur.join()){ replan.seen[d] = cur; o = buildOutfit(d, usedBefore(d), seeds[d]+7, new Set(cur)); }
+  plan[d]=o;
+  const saved_ = await saveOutfit(d, { item_ids:o.item_ids, reason:o.reason, occasion:o.occasion, source:"auto", rating:null, look_path:null });
+  if(!saved_) return;
+  if(stageMode==="photo") stageMode="3d";
+  rebuild(); render(); toast("Here's another option ↻");
+}
 function usedBefore(d){ const used={}; items.forEach(i=>{ if(i.last_worn) used[i.id]=i.last_worn; }); Object.keys(plan).sort().forEach(k=>{ if(k<d) plan[k].item_ids.forEach(id=>used[id]=k); }); Object.values(saved).forEach(o=>{ if(o.date<d) o.item_ids.forEach(id=>{ if(!used[id]||used[id]<o.date) used[id]=o.date; }); }); return used; }
 
 /* auto-save the next 7 days so WhatsWork can show them */
@@ -601,7 +613,7 @@ function openTrip(pre){ panel = null;
         trips.push(data); trips.sort((a,b)=>a.start_date<b.start_date?-1:1);
         rebuild(); openPanel("trips");
         packTrip(data.id);
-      }catch(e){ $("tMsg").textContent = e.message; $("tGo").disabled = false; }
+      }catch(e){ $("tMsg").textContent = /fetch|network|load/i.test(e.message) ? "Couldn't reach the weather service. Check your internet and try again." : e.message; $("tGo").disabled = false; }
     };
   });
 }
