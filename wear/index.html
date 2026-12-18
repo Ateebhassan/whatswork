@@ -403,14 +403,18 @@ function buildOutfit(d, used, seed=0, avoid=null){
   }
   const cold = w.tmax < 22 || w.tmin < 9;
   if(cold){
-    let outs = of("outerwear");
+    let outs = of("outerwear").filter(i => (i.warmth||3) < 5 || wt >= 5);   // warmest pieces only on very cold days
     if(style==="formal") outs = w.tmax < 15 ? outs.filter(i=>/coat|overcoat|trench/.test(sub(i))) : [];
     else if(style==="eastern") outs = outs.filter(i=>/shawl|coat|chadar|chaddar/.test(sub(i)));
     else if(occ.formal>=3) outs = outs.filter(i=>!/hoodie|track/.test(sub(i)));
     const o = best(outs, it => -Math.abs((it.warmth||3) - wt)*1.5); if(o) pick.push(o);
   }
   if(w.tmax < 17){ const s = best(of("scarf")); if(s) pick.push(s); }
-  const shoe = best(of("shoes"), it => {
+  const CHAPPAL = /chappal|sandal|khussa|khewri|kheri|kolhapuri|peshawari/, SPORTY = /sneaker|trainer|sport|running|chunky|slide|flip/;
+  let shoes = of("shoes");
+  if(style==="eastern"){ const ok = shoes.filter(i=>!SPORTY.test(sub(i))); if(ok.length) shoes = ok; }   // never sneakers with shalwar kameez
+  else { const ok = shoes.filter(i=>!CHAPPAL.test(sub(i))); if(ok.length) shoes = ok; }                    // chappal/khussa only with shalwar kameez
+  const shoe = best(shoes, it => {
     const t = sub(it); let x = 0;
     if(style==="eastern") x += /chappal|sandal|khussa|kolhapuri|peshawari|loafer/.test(t)?4:-1;
     else if(style==="formal" || occ.formal>=4) x += /oxford|derby|formal|loafer|brogue|leather/.test(t)?4:/sneaker|trainer|sport|slide|flip/.test(t)?-4:0;
