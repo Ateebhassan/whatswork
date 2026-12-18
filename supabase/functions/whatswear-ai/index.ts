@@ -70,6 +70,31 @@ async function ask(st: any, system: string, user: string, imgs: { mime: string; 
 
 const ABOUT = `The owner is Ateeb, a 21-year-old man in Sargodha, Pakistan. He works in media/social media for two colleges (Allama Iqbal Law College and Superior College), does customer support night shifts from home, studies (BS English, LLB) and goes on hiking trips in the north. He wears western clothes (jeans, tees, shirts), shalwar kameez / kurta (Fridays, Jummah, Eid, cultural events) and formal wear (suits, blazers for meetings, conferences and big college events).`;
 
+
+// Ateeb's style guide: menswear basics + Pakistani dressing, applied to every plan, trip and gap check.
+const STYLE = `STYLE GUIDE (follow it):
+Colour
+- Build every western outfit on neutrals (navy, grey, charcoal, black, white, cream, beige, khaki, olive, brown, denim) and add at most ONE accent colour (teal, burgundy, maroon, green, mustard). Let one colour lead; don't split an outfit 50/50 between two strong colours.
+- Tonal looks work: shades of one colour family (beige to brown, light to dark blue, grey to black). Never two different bright colours together. Never two patterns together; pair a pattern or graphic with plain pieces.
+- Ateeb has a wheat/medium-brown skin tone: crisp white, cream, navy, olive, maroon, teal, charcoal and black look strongest on him. Avoid tops in beige/tan/camel that are close to his skin when the trousers are also beige/khaki; give them contrast (dark jeans, black, navy).
+- Shoes and belt match in colour family (brown with brown, black with black). Brown leather goes with navy, khaki, grey, olive and blue jeans; black leather with black, charcoal and grey.
+Western outfits
+- Smart casual (college work, meetings, classes): plain knit, sweatshirt, turtleneck or shirt + dark or clean jeans or chinos + leather shoes or clean white sneakers. Graphic tees and chunky sneakers only for easy days, home and travel.
+- Layering for Sargodha winter: light inner (tee/turtleneck), mid layer (sweater/sweatshirt), outer jacket. The jacket is the darkest or most neutral piece unless it is the one accent.
+- Light-wash jeans read casual; dark or black jeans read smarter. Khaki chinos are the smartest bottoms he owns.
+Shalwar kameez / kurta
+- Daily, Jummah, family: plain or lightly detailed kameez, nothing heavy. White, off-white, light blue, beige and grey for day; black, navy, maroon, charcoal for evenings and winter.
+- Waistcoat turns it formal: it must contrast with the kameez (darker over light or light over dark), never the same shade. Safe waistcoat colours: navy, black, grey, brown; festive: maroon, bottle green, mustard. Skip the waistcoat on ordinary days.
+- Shoes: Peshawari chappal or khussa for daily and Jummah; leather loafers or dress shoes for formal events and winter evenings. Never sneakers with shalwar kameez. Chappal/khussa only with shalwar kameez.
+- Winter over shalwar kameez: a shawl, waistcoat or a plain, smart jacket (bomber/leather/plain zip-up) in a neutral colour; avoid hoodies and graphic pieces over it.
+Occasions
+- Jummah: clean shalwar kameez, ideally white, light or a calm colour; chappal.
+- Eid: his best/special kameez, can add a waistcoat; loafers or khussa.
+- Mehndi: brighter colours are welcome (yellow, green, mustard, maroon). Baraat/Walima and evening weddings: deeper colours, waistcoat or a suit.
+- Formal events, TEDx, summits, chief-guest launches, important meetings: the most formal pieces he owns (suit/blazer, or turtleneck/knit + chinos + leather shoes, or a waistcoat over a kameez). Never graphic tees, hoodies or chunky sneakers.
+- Video shoots and camera days: solid colours over busy patterns, avoid pure white next to white backgrounds and tiny stripes.
+- Travel/hiking: comfort and layers, sneakers or boots, warm cap for the north.`;
+
 // ---------- TAG ----------
 const TAG_SYSTEM = `You catalogue one clothing item or accessory from a photo for a men's wardrobe app.
 Answer ONLY with JSON: {"name": short plain name like "Navy denim jeans" (max 5 words), "category": one of "top","bottom","shoes","socks","outerwear","scarf","accessory","eastern","formal","sports","other", "subtype": e.g. "t-shirt","polo","shirt","hoodie","sweater","jeans","chinos","trousers","shalwar kameez","kurta","waistcoat","suit","blazer","sneakers","loafers","boots","sandals","peshawari chappal","watch","cap","belt","sunglasses","muffler","jacket","coat","tracksuit", "colors": 1-3 simple colour names, main first, "pattern": "plain","striped","checked","printed","textured" etc, "style": "western"|"eastern"|"formal"|"sports", "formality": 1 (very casual) to 5 (black-tie / wedding), "warmth": 1 (summer, light) to 5 (heavy winter), "is_special": true only if it looks like a premium piece best saved for big events (wedding wear, embroidered kurta, a full suit), "notes": one short line on what it pairs well with}.
@@ -138,6 +163,7 @@ async function history(uid: string, back: Record<string, string>, names: Record<
 
 // ---------- PLAN ----------
 const PLAN_SYSTEM = `You are a sharp personal stylist planning daily outfits from the owner's actual wardrobe. ${ABOUT}
+${STYLE}
 Answer ONLY with JSON: {"days":[{"date":"YYYY-MM-DD","items":["i3","i12",...],"reason":"one short line why (weather + occasion)"}]}
 Rules:
 - Use ONLY item keys from the wardrobe list. A full outfit normally has: one top (or an eastern/formal set), one bottom (not needed with shalwar kameez sets or full suits listed as one item), shoes, and when it's cold (max under ~18C) outerwear and/or a scarf; socks with closed shoes when available; 0-2 accessories.
@@ -191,6 +217,7 @@ async function learn(uid: string) {
 
 // ---------- TRIP ----------
 const TRIP_SYSTEM = `You pack for a trip from the owner's actual wardrobe. ${ABOUT}
+${STYLE}
 Answer ONLY with JSON: {"pack":[{"item":"i4","why":"short"}], "outfits":[{"day":"YYYY-MM-DD","items":["i4","i9"],"note":"short"}], "to_buy":[{"title":"what to buy","reason":"why it's needed for this trip","priority":"high"|"normal"|"low"}], "tips":["max 4 short practical tips (layers, rain, altitude cold, laundry)"]}
 Rules: use only item keys from the list; pack light (re-wear bottoms and outerwear); for cold/mountain trips make sure there are warm layers, a warm cap/muffler, socks and proper shoes — if missing, add them to to_buy. Don't put things he already owns in to_buy.`;
 
@@ -214,6 +241,7 @@ async function trip(uid: string, b: any) {
 
 // ---------- GAPS ----------
 const GAPS_SYSTEM = `You review one man's whole wardrobe and say what's missing. ${ABOUT}
+${STYLE}
 Answer ONLY with JSON: {"to_buy":[{"title":"specific item, e.g. 'Black leather belt' or 'Charcoal wool overcoat'","reason":"the gap it fills, e.g. 'nothing warm enough for January mornings'","priority":"high"|"normal"|"low"}], "unused":["i7", ...], "summary":"one or two short lines on the wardrobe overall"}
 Think about: Sargodha's hot summer (to 45C) and cold foggy winter (around 5C mornings), mountain trips, Friday/Eid eastern wear, college events and meetings (formal), daily work (smart casual), shoes for each style, socks, belts. Max 6 items in to_buy, most useful first. "unused" = items with 0-1 wears that are older than a month or not worn in 60+ days (keys only). Don't suggest buying things he already has enough of.`;
 
