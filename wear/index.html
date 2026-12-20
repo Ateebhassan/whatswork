@@ -181,6 +181,7 @@ input[type=range]{width:100%;accent-color:var(--ember)}
 .deck-btns{display:flex;justify-content:center;gap:40px;margin-top:14px}
 .ring.big{width:66px;height:66px;font-size:28px}.ring.big.love{color:var(--rose);border-color:rgba(255,95,143,.5)}.ring.big.nope{color:var(--bad)}
 .deck-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.tips h3{margin-bottom:6px}.tip{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}.tip:first-of-type{border-top:0}.ti{width:32px;height:32px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--glass2);font-size:17px}
 .itemhero{margin:4px auto 6px;max-width:240px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 28px);background:rgba(246,241,234,.95);color:#120e0c;padding:11px 18px;border-radius:16px;font-weight:800;font-size:14px;z-index:30;max-width:90vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:rise .35s both}
 .prog{height:8px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden;margin-top:10px} .prog i{display:block;height:100%;background:var(--grad);transition:width .3s}
@@ -570,6 +571,43 @@ async function wore(d){
   rebuild(); render();
   if(!saved[d]?.checked) openLaundryCheck(d); else toast("Logged as worn ✓");
 }
+/* ---------- today's tips: what to add, carry and do ---------- */
+function tipsFor(d){
+  const o = plan[d], its = (o?.item_ids||[]).map(byId).filter(Boolean), w = weatherFor(d), wt = warmthTarget(w), occ = occasionFor(d);
+  const has = re => its.some(i => re.test(sub(i))), hasCat = c => its.some(i => i.category === c);
+  const avail = i => i.status !== "retired" && !isDirtyOn(i, d) && !its.includes(i);
+  const tips = [], add = (icon, text, addId) => tips.push({ icon, text, addId });
+  const snow = w.code >= 71 && w.code <= 86, rain = (w.rain||0) > 1 && !snow;
+  // pieces worth adding
+  if(wt >= 4 && !has(/cap|beanie|hat/)){ const cap = items.find(i => avail(i) && /beanie|woolen cap|winter cap/.test(sub(i))); if(cap) add("🧢", `Add your ${cap.name.toLowerCase()}, it's ${Math.round(w.tmin)}° at night`, cap.id); }
+  if((wt >= 5 || w.tmax < 12) && !hasCat("scarf")){ const sc = items.find(i => avail(i) && i.category === "scarf"); if(sc) add("🧣", `Add your ${sc.name.toLowerCase()} for the cold`, sc.id); }
+  if(w.tmin < 9 && !its.some(i => i.category === "outerwear" && (i.warmth||3) >= 4) && occ.style !== "eastern"){ const j = items.filter(i => avail(i) && i.category === "outerwear" && (i.warmth||3) >= 4).sort((a,b)=>(b.rating||3)-(a.rating||3))[0]; if(j && hasCat("outerwear")) add("🧥", `Evenings drop to ${Math.round(w.tmin)}°. Keep the ${j.name.toLowerCase()} handy`, null); }
+  if(its.some(i => i.category === "shoes" && !CHAPPAL.test(sub(i))) && !hasCat("socks") && !items.some(i => i.category === "socks")) add("🧦", "Wear warm socks with the closed shoes");
+  // weather
+  if(snow) add("❄️", "Snow: waterproof boots, gloves and a spare pair of socks");
+  if(rain) add("☔", `Rain (${Math.round(w.rain)} mm): take an umbrella${has(/suede/) ? ", and skip the suede if you can" : ""}`);
+  if(w.tmax < 10) add("🧤", "Below 10°C: thermal inner and gloves");
+  if(w.tmax < 22) add("🤧", "Keep tissues and lip balm, it's dry winter air");
+  if(w.tmax >= 32) add("🕶️", "Hot day: sunglasses, deodorant and a water bottle");
+  // occasion
+  if(occ.label === "Jummah") add("🕌", "Jummah: a little attar and your prayer cap");
+  if(occ.big){ add("✨", "Big day: perfume, watch, and check for lint"); if(has(/leather|oxford|loafer|dress shoe/)) add("👞", "Give the leather shoes a quick wipe or polish"); }
+  if(occ.travel) add("🧳", "Travel day: power bank, charger, ID card, any medicines");
+  if(/shoot|video|podcast|camera/i.test(occ.events.join(" "))) add("🎥", "On camera today: solid colours look best, avoid tiny stripes");
+  // tomorrow and routine
+  const t2 = addDays(d,1), occ2 = occasionFor(t2);
+  if(occ2.big && !occ.big) add("🧺", `Tomorrow is ${occ2.label}: iron the outfit tonight`);
+  if(occ2.travel && !occ.travel) add("🎒", `Trip starts tomorrow: pack tonight (Settings → Trips has the list)`);
+  const h = haircutInfo(); if(!h.unknown && h.left <= 1) add("💈", h.left <= 0 ? "Haircut is due" : "Haircut tomorrow");
+  if(wday(d) === 0){ const n = items.filter(i => i.status === "dirty").length; if(n) add("🧼", `Laundry day: ${n} piece${n>1?"s":""} to wash, back tomorrow`); }
+  const low = its.find(i => i.rating && i.rating <= 2); if(low) add("💭", `You rated the ${low.name.toLowerCase()} ${low.rating}★. Tap it to swap`);
+  return tips.slice(0, 6);
+}
+function tipsHtml(d){
+  const tips = tipsFor(d); if(!tips.length) return "";
+  return `<div class="glass rise tips"><h3>💡 Tips for ${d===today()?"today":rel(d).toLowerCase()}</h3>${tips.map(t=>`<div class="tip"><span class="ti">${t.icon}</span><span class="grow">${esc(t.text)}</span>${t.addId?`<button class="btn sm soft" data-addpiece="${t.addId}" data-d="${d}">+ Add</button>`:""}</div>`).join("")}</div>`;
+}
+
 /* ---------- ratings: stars on every piece + a Tinder-style deck ---------- */
 const RATE_WORDS = ["","Not for me","Meh","Okay","Like it","Love it"];
 async function setRating(it, n){
@@ -906,6 +944,7 @@ function todayHtml(){
   </div>
   <div class="pieces rise">${its.map((it,i)=>`<button class="piece tilt" data-swap="${it.id}" data-d="${d}" style="--i:${i}">${plate(it)}<span class="pn">${esc(it.name)}</span><span class="pc">${CAT_ICON[it.category]} ${esc(CATS[it.category])}</span></button>`).join("")}</div>
   ${o?.reason?`<p class="reason rise">${esc(o.reason)}</p>`:""}
+  ${tipsHtml(d)}
   <div class="cta rise">
     <button class="btn big ${s?.status==="worn"?"soft":"glow"}" data-wore="${d}">${s?.status==="worn"?"✓ Worn":"✓ Wore it"}</button>
     <button class="btn big ghost" id="tryOn">✨ See it on me</button>
@@ -993,6 +1032,7 @@ function wire(){
     if(ds.cat){ closetCat = ds.cat; return render(); }
     if(ds.item) return openItem(ds.item);
     if(ds.panel) return openPanel(ds.panel);
+    if(ds.addpiece){ const d = ds.d, ids = [...(plan[d]?.item_ids||[]), ds.addpiece]; plan[d] = { ...plan[d], item_ids:ids }; await saveOutfit(d, { item_ids:ids, source:"manual" }); rebuild(); render(); return toast("Added ✓"); }
     if(ds.delnote){ await sb.from("wear_notes").delete().eq("id", ds.delnote); notes = notes.filter(n=>n.id!==ds.delnote); return render(); }
     if(ds.av){ const av = { ...avatarOf(), [ds.av]: ds.v }; prefs.avatar = av; render(); clearTimeout(wire._t); wire._t = setTimeout(()=>savePrefs({ avatar: av }), 600); return; }
   };
