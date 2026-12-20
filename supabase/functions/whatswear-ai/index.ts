@@ -157,7 +157,7 @@ async function history(uid: string, back: Record<string, string>, names: Record<
   return (rows as any[]).map((r) => {
     const d = String(r.date instanceof Date ? r.date.toISOString().slice(0, 10) : r.date).slice(0, 10);
     const its = (r.item_ids || []).map((id: string) => back[id] ? `${back[id]} ${names[id] || ""}` : names[id] || "?").join(", ");
-    return `${d} ${r.occasion || ""}: ${its}${r.rating === 1 ? " | LIKED" : r.rating === -1 ? " | DISLIKED" : ""}${r.feedback ? " | note: " + r.feedback : ""}${r.status === "worn" ? " | worn" : ""}`;
+    return `${d} ${r.occasion || ""}: ${its}${r.rating ? ` | STARS ${r.rating}/5` : ""}${r.feedback ? " | note: " + r.feedback : ""}${r.status === "worn" ? " | worn" : ""}`;
   }).join("\n");
 }
 
@@ -199,9 +199,9 @@ async function plan(uid: string, days: any[]) {
 }
 
 // ---------- LEARN ----------
-const LEARN_SYSTEM = `You keep a short, concrete style profile for one man, learned from how he rated and changed his planned outfits. ${ABOUT}
+const LEARN_SYSTEM = `You keep a short, concrete style profile for one man, learned from his 1-5 star ratings of each piece (HIS RATING in the wardrobe: 5 = loves it, 4 = likes it, 3 = okay, 2 = meh, 1 = not for me) and from how he rated (STARS n/5), changed and wore his planned outfits. ${ABOUT}
 Answer ONLY with JSON: {"taste": "6-12 short bullet lines starting with '- ', each a concrete preference (colours, combinations, fits, items he loves or avoids, what he likes for events/Fridays/work), max 1200 characters", "loved": ["item names he clearly likes"], "avoid": ["item names or combos he dislikes"]}
-Keep anything from the old profile that is still supported; drop what new feedback contradicts. Never invent preferences without evidence.`;
+Keep anything from the old profile that is still supported; drop what new feedback contradicts. Find the patterns behind his high and low ratings (colours, eastern vs western, fits, patterns, formality) and say which combinations to mix and match more. Never invent preferences without evidence.`;
 
 async function learn(uid: string) {
   const st = await aiSettings(uid);
@@ -210,8 +210,9 @@ async function learn(uid: string) {
   const hist = await history(uid, w.back, names);
   const [p0] = await sql`select taste from public.wear_prefs where user_id = ${uid}`;
   const p: any = p0 || { taste: "" };
-  if (!hist) return { taste: p.taste || "" };
-  const out = await ask(st, LEARN_SYSTEM, `Old profile:\n${p.taste || "(empty)"}\n\nWardrobe:\n${w.text}\n\nRated / changed / worn outfits (newest first):\n${hist}`, [], 0.3);
+  const rated = w.items.some((i: any) => i.rating);
+  if (!hist && !rated) return { taste: p.taste || "" };
+  const out = await ask(st, LEARN_SYSTEM, `Old profile:\n${p.taste || "(empty)"}\n\nWardrobe:\n${w.text}\n\nRated / changed / worn outfits (newest first):\n${hist || "(none yet: use his star ratings of each piece)"}`, [], 0.3);
   const taste = String(out.taste || "").slice(0, 3000);
   const likes = { loved: (out.loved || []).slice(0, 20), avoid: (out.avoid || []).slice(0, 20) };
   await sql`insert into public.wear_prefs (user_id, taste, likes, updated_at) values (${uid}, ${taste}, ${sql.json(likes)}, now())

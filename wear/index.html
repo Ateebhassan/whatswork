@@ -178,6 +178,7 @@ input[type=range]{width:100%;accent-color:var(--ember)}
 .stamp{position:absolute;top:26px;z-index:3;font-family:var(--display);font-weight:800;font-size:30px;padding:4px 14px;border:4px solid;border-radius:12px;opacity:0;pointer-events:none}
 .stamp.love{left:22px;color:var(--ok);transform:rotate(-14deg)}.stamp.nope{right:22px;color:var(--bad);transform:rotate(14deg)}
 .deck-stars{display:flex;justify-content:center;gap:10px}
+.ostars{display:flex;gap:2px;align-items:center;padding:4px 8px;border-radius:22px;background:rgba(20,18,20,.55);border:1px solid var(--stroke)}.ostars button{font-size:22px;color:var(--faint);line-height:1}.ostars button.on{color:var(--gold);text-shadow:0 0 10px rgba(243,199,123,.5)}
 .deck-btns{display:flex;justify-content:center;gap:40px;margin-top:14px}
 .ring.big{width:66px;height:66px;font-size:28px}.ring.big.love{color:var(--rose);border-color:rgba(255,95,143,.5)}.ring.big.nope{color:var(--bad)}
 .deck-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
@@ -273,6 +274,7 @@ async function onUser(u){
   $("main").innerHTML = `<div class="empty"><span class="spin"></span> Loading your wardrobe…</div>`;
   await Promise.all([loadAll(), loadWeather()]);
   await autoCleanLaundry();
+  if(!store.get("learnStars1")){ store.set("learnStars1", 1); maybeLearn(true).then(()=>render()); }
   rebuild(); render();
   autoSave().then(()=>dailyAI());
 }
@@ -562,9 +564,10 @@ async function rate(d, v){
   const o = saved[d] || await saveOutfit(d, {});
   if(!o) return;
   const prev = o.rating || 0, nv = prev===v ? 0 : v;
-  await bumpScores(o.item_ids, (nv - prev) * 0.5);
+  const w = n => n ? (n - 3) * 0.25 : 0;                       // 5★ lifts each piece, 1★ pulls it down
+  await bumpScores(o.item_ids, w(nv) - w(prev));
   await saveOutfit(d, { rating: nv || null });
-  toast(nv===1 ? "Noted, you like this one 👍" : nv===-1 ? "Noted. I'll steer away from this 👎" : "Rating cleared");
+  toast(nv ? `${"★".repeat(nv)} ${RATE_WORDS[nv]}. Noted` : "Rating cleared");
   rebuildKeep(); render(); if(nv) maybeLearn();
 }
 function rebuildKeep(){ rebuild(); }
@@ -668,7 +671,8 @@ async function setRating(it, n){
   if(error) toast(error.message); else { const r = store.get("ratedSince",0)+1; store.set("ratedSince", r); if(r>=8){ store.set("ratedSince",0); maybeLearn(true); } }
 }
 function openRateDeck(){
-  const queue = [...items.filter(i=>!i.rating), ...items.filter(i=>i.rating).sort(()=>Math.random()-.5)];
+  const unrated = items.filter(i=>!i.rating);
+  const queue = unrated.length ? unrated : [...items].sort(()=>Math.random()-.5);   // each piece once, never twice
   let k = 0, rated = 0;
   const root = document.createElement("div"); root.id = "deck"; document.body.appendChild(root);
   const close = () => { root.classList.add("out"); setTimeout(()=>root.remove(), 250); rebuild(); render(); if(rated) toast(`💘 ${rated} rated. I'll plan with your favourites`); };
@@ -678,22 +682,15 @@ function openRateDeck(){
       root.querySelector("#dkX").onclick = close; root.querySelector("#dkEnd").onclick = close; return; }
     root.innerHTML = `<div class="deck-top"><button class="ring sm" id="dkX">✕</button><span class="small muted">${k+1} / ${queue.length}</span><button class="ring sm" id="dkSkip" aria-label="Skip">⤼</button></div>
       <div class="deck-stack">${queue[k+1]?`<div class="dcard back">${plate(queue[k+1],"xl")}</div>`:""}
-        <div class="dcard" id="dkCard"><span class="stamp love">LOVE</span><span class="stamp nope">NOPE</span>${plate(it,"xl")}<h3>${esc(it.name)}</h3><p class="small muted">${CAT_ICON[it.category]} ${esc(CATS[it.category])}${it.rating?` · now ${"★".repeat(it.rating)}`:""}${it.times_worn?` · worn ${it.times_worn}×`:""}</p></div></div>
+        <div class="dcard" id="dkCard">${plate(it,"xl")}<h3>${esc(it.name)}</h3><p class="small muted">${CAT_ICON[it.category]} ${esc(CATS[it.category])}${it.rating?` · now ${"★".repeat(it.rating)}`:""}${it.times_worn?` · worn ${it.times_worn}×`:""}</p></div></div>
       <div class="deck-stars">${[1,2,3,4,5].map(n=>`<button data-st="${n}" class="${(it.rating||0)>=n?"on":""}">★</button>`).join("")}</div>
-      <p class="small muted" style="text-align:center;margin:4px 0 0" id="dkWord">Swipe right = love it · left = not for me · or tap the stars</p>
-      <div class="deck-btns"><button class="ring big nope" id="dkNo">✕</button><button class="ring big love" id="dkYes">♥</button></div>`;
+      <p class="small muted" style="text-align:center;margin:4px 0 0" id="dkWord">Tap the stars · 1 = not for me, 5 = love it</p>`;
     const card = root.querySelector("#dkCard");
     const decide = async (n, dir) => { card.style.transition = "transform .35s ease, opacity .35s"; card.style.transform = `translateX(${dir*120}vw) rotate(${dir*30}deg)`; card.style.opacity = "0"; rated++; await setRating(it, n); k++; setTimeout(draw, 260); };
     root.querySelector("#dkX").onclick = close;
     root.querySelector("#dkSkip").onclick = () => { k++; draw(); };
-    root.querySelector("#dkNo").onclick = () => decide(1, -1);
-    root.querySelector("#dkYes").onclick = () => decide(5, 1);
     root.querySelectorAll(".deck-stars [data-st]").forEach(b => { b.onmouseenter = () => { root.querySelector("#dkWord").textContent = RATE_WORDS[+b.dataset.st]; };
       b.onclick = () => decide(+b.dataset.st, +b.dataset.st >= 3 ? 1 : -1); });
-    let x0 = null, dx = 0;
-    card.onpointerdown = e => { x0 = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = "none"; };
-    card.onpointermove = e => { if(x0==null) return; dx = e.clientX - x0; card.style.transform = `translateX(${dx}px) rotate(${dx/18}deg)`; card.querySelector(".love").style.opacity = Math.max(0, dx/120); card.querySelector(".nope").style.opacity = Math.max(0, -dx/120); };
-    card.onpointerup = () => { if(x0==null) return; x0 = null; if(dx > 110) decide(5, 1); else if(dx < -110) decide(1, -1); else { card.style.transition = "transform .3s"; card.style.transform = ""; card.querySelectorAll(".stamp").forEach(s=>s.style.opacity=0); } };
   };
   draw();
 }
@@ -989,8 +986,7 @@ function todayHtml(){
     <div id="stageSlot" class="${stageMode==="photo"&&look?"hidden":""}"></div>
     ${stageMode==="photo"&&look?`<img class="lookimg" src="${esc(look)}" alt="You in this outfit">`:""}
     <div class="stage-acts">
-      <button class="ring ${s?.rating===1?"up":""}" data-rate="1" data-d="${d}" aria-label="Like">👍</button>
-      <button class="ring ${s?.rating===-1?"down":""}" data-rate="-1" data-d="${d}" aria-label="Dislike">👎</button>
+      <span class="ostars">${[1,2,3,4,5].map(n=>`<button class="${(s?.rating||0)>=n?"on":""}" data-rate="${n}" data-d="${d}" aria-label="${n} stars">★</button>`).join("")}</span>
       <button class="ring" data-replan="${d}" aria-label="Another outfit">↻</button>
     </div>
     <div class="hint">drag to look around · tap a card to swap</div>
@@ -1008,7 +1004,7 @@ function todayHtml(){
   ${d===today()?timelineHtml():""}
   ${haircutHtml()}
   ${notesHtml()}
-  ${prefs.taste?`<div class="glass rise"><h3>🧠 Your taste, so far</h3><div class="taste">${esc(prefs.taste)}</div></div>`:`<p class="small muted rise" style="text-align:center;margin:20px 14px">Rate outfits 👍 / 👎 and swap pieces you don't like. I learn your taste and plan better.</p>`}`;
+  ${prefs.taste?`<div class="glass rise"><h3>🧠 Your taste, so far</h3><div class="taste">${esc(prefs.taste)}</div></div>`:`<p class="small muted rise" style="text-align:center;margin:20px 14px">Rate outfits and pieces with stars, and swap what you don't like. I learn your taste and plan better.</p>`}`;
 }
 
 function notesHtml(){
@@ -1038,7 +1034,7 @@ function closetHtml(){
   return `<section class="hero rise"><div class="eyebrow">YOUR CLOSET</div><h1 class="occ">${items.length} pieces</h1>
     <div class="meta"><span class="pill">🪄 ${renders} in 3D</span><span class="pill">${Object.keys(counts).length} types</span></div></section>
     <div class="cta rise"><button class="btn big glow" data-add="1">📸 Add photos</button><button class="btn big ghost" id="addRenders">🪄 Add 3D renders</button></div>
-    <button class="glass rise lcard" id="rateDeck"><span class="li-ic">💘</span><span class="grow"><b>Rate my clothes</b><span class="small muted">${items.filter(i=>!i.rating).length ? `${items.filter(i=>!i.rating).length} not rated yet · swipe like Tinder` : "All rated · swipe again to update"}</span></span>›</button>
+    <button class="glass rise lcard" id="rateDeck"><span class="li-ic">💘</span><span class="grow"><b>Rate my clothes</b><span class="small muted">${items.filter(i=>!i.rating).length ? `${items.filter(i=>!i.rating).length} not rated yet · tap the stars` : `All ${items.length} rated · tap to re-rate`}</span></span>›</button>
     ${items.some(i=>!i.cut_path && !cutTried.has(i.id))?`<button class="linkbtn rise" id="cutAll">✂️ Cut out backgrounds (${items.filter(i=>!i.cut_path && !cutTried.has(i.id)).length} pieces)</button>`:""}
     <div id="upProg" class="rise"></div>
     <details class="glass rise gem"><summary><b>🪄 Make 3D renders with your Gemini Pro</b><span class="small muted">tap to see how</span></summary>
@@ -1141,7 +1137,7 @@ function openWeek(){
   sheet(`<h2>This week</h2><p class="small muted" style="margin:0 0 8px">Tap a day to see it on the mannequin.</p>${days.map((d,i)=>{ const o=plan[d], occ=occasionFor(d), w=weatherFor(d), s=saved[d];
     const its=(o?.item_ids||[]).map(byId).filter(Boolean).sort((a,b)=>ORDER.indexOf(a.category)-ORDER.indexOf(b.category)).slice(0,4);
     return `<button class="dayrow" data-go="${d}" style="--i:${i}"><span class="dnum"><small>${WD[wday(d)]}</small><b>${parse(d).getDate()}</b></span>
-      <span class="grow"><b class="ell">${occ.big?"⭐ ":""}${esc(occ.label)}</b><span class="small muted">${WX_ICON(w.code)} ${Math.round(w.tmax)}°/${Math.round(w.tmin)}°${s?.source==="ai"?" · ✨":""}${s?.rating===1?" · 👍":s?.rating===-1?" · 👎":""}${s?.status==="worn"?" · worn":""}</span></span>
+      <span class="grow"><b class="ell">${occ.big?"⭐ ":""}${esc(occ.label)}</b><span class="small muted">${WX_ICON(w.code)} ${Math.round(w.tmax)}°/${Math.round(w.tmin)}°${s?.source==="ai"?" · ✨":""}${s?.rating?` · ${s.rating}★`:""}${s?.status==="worn"?" · worn":""}</span></span>
       <span class="minis">${its.map(it=>plate(it,"mini")).join("")}</span></button>`; }).join("")}
     <div class="acts"><button class="btn glow wide" id="aiWeek" ${aiBusy?"disabled":""}>✨ Re-plan the week with AI</button></div>`, el => {
     el.onclick = e => { const b=e.target.closest("[data-go]"); if(b){ viewDate = b.dataset.go===today()?null:b.dataset.go; stageMode="3d"; closeSheet(); tab="today"; render(); $("main").scrollTop=0; } };
