@@ -85,7 +85,7 @@ Western outfits
 Shalwar kameez / kurta
 - Daily, Jummah, family: plain or lightly detailed kameez, nothing heavy. White, off-white, light blue, beige and grey for day; black, navy, maroon, charcoal for evenings and winter.
 - Waistcoat turns it formal: it must contrast with the kameez (darker over light or light over dark), never the same shade. Safe waistcoat colours: navy, black, grey, brown; festive: maroon, bottle green, mustard. Skip the waistcoat on ordinary days.
-- Shoes: Peshawari chappal or khussa for daily and Jummah; leather loafers or dress shoes for formal events and winter evenings. Never sneakers with shalwar kameez. Chappal/khussa only with shalwar kameez.
+- Shoes: Peshawari chappal or khussa for daily and Jummah in warm weather; on cold days (max under ~20C or nights under ~10C) NO chappal/khussa because socks can't be worn with them: use closed leather shoes/loafers with socks. Leather shoes also for formal events. Never sneakers with shalwar kameez. Chappal/khussa only with shalwar kameez.
 - Winter over shalwar kameez: a shawl, waistcoat or a plain, smart jacket (bomber/leather/plain zip-up) in a neutral colour; avoid hoodies and graphic pieces over it.
 Occasions
 - Jummah: clean shalwar kameez, ideally white, light or a calm colour; chappal.

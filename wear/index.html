@@ -412,7 +412,9 @@ function buildOutfit(d, used, seed=0, avoid=null){
   if(w.tmax < 17){ const s = best(of("scarf")); if(s) pick.push(s); }
   const CHAPPAL = /chappal|sandal|khussa|khewri|kheri|kolhapuri|peshawari/, SPORTY = /sneaker|trainer|sport|running|chunky|slide|flip/;
   let shoes = of("shoes");
-  if(style==="eastern"){ const ok = shoes.filter(i=>!SPORTY.test(sub(i))); if(ok.length) shoes = ok; }   // never sneakers with shalwar kameez
+  if(style==="eastern"){ let ok = shoes.filter(i=>!SPORTY.test(sub(i)));                                 // never sneakers with shalwar kameez
+    if(wt >= 4 || w.tmin < 10){ const closed = ok.filter(i=>!CHAPPAL.test(sub(i))); if(closed.length) ok = closed; }  // cold: closed shoes + socks, no chappal
+    if(ok.length) shoes = ok; }
   else { const ok = shoes.filter(i=>!CHAPPAL.test(sub(i))); if(ok.length) shoes = ok; }                    // chappal/khussa only with shalwar kameez
   const shoe = best(shoes, it => {
     const t = sub(it); let x = 0;
