@@ -166,6 +166,21 @@ input[type=range]{width:100%;accent-color:var(--ember)}
 .prio.high{background:rgba(255,107,94,.2);color:var(--bad)} .prio.normal{background:rgba(243,199,123,.18);color:var(--gold)} .prio.low{background:var(--glass2);color:var(--muted)}
 .lcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-size:18px;color:var(--muted)}.lcard b{display:block;font-size:15px;color:var(--ink)}.lcard .small{display:block}
 .check .seg button{padding:6px 10px;font-size:12px}
+.stars{display:block;font-size:11px;color:var(--gold);letter-spacing:1px;margin-top:1px}.stars i{font-style:normal;color:var(--faint)}
+.starrow{display:flex;align-items:center;gap:4px;margin:10px 0 2px}.starrow button,.deck-stars button{font-size:30px;color:var(--faint);line-height:1;transition:transform .15s,color .15s}.starrow button.on,.deck-stars button.on{color:var(--gold);text-shadow:0 0 14px rgba(243,199,123,.5)}.starrow button:active,.deck-stars button:active{transform:scale(1.3)}.starrow .small{margin-left:8px}
+#deck{position:fixed;inset:0;z-index:25;background:radial-gradient(80% 60% at 50% 35%,#2a1a14,#0b0a0c 70%);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 18px calc(env(safe-area-inset-bottom) + 18px);animation:rise .35s both}
+#deck.out{opacity:0;transition:opacity .25s}
+.deck-top{display:flex;align-items:center;justify-content:space-between}
+.deck-stack{position:relative;flex:1;display:grid;place-items:center;margin:10px 0}
+.dcard{position:absolute;width:min(86vw,380px);background:rgba(255,255,255,.06);border:1px solid var(--stroke);border-radius:30px;padding:16px;text-align:center;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 30px 60px rgba(0,0,0,.5);touch-action:none;cursor:grab;user-select:none}
+.dcard.back{transform:scale(.92) translateY(18px);opacity:.5;pointer-events:none}
+.dcard h3{margin:12px 0 2px;font-size:19px}.dcard .plate.xl{max-width:none;pointer-events:none}
+.stamp{position:absolute;top:26px;z-index:3;font-family:var(--display);font-weight:800;font-size:30px;padding:4px 14px;border:4px solid;border-radius:12px;opacity:0;pointer-events:none}
+.stamp.love{left:22px;color:var(--ok);transform:rotate(-14deg)}.stamp.nope{right:22px;color:var(--bad);transform:rotate(14deg)}
+.deck-stars{display:flex;justify-content:center;gap:10px}
+.deck-btns{display:flex;justify-content:center;gap:40px;margin-top:14px}
+.ring.big{width:66px;height:66px;font-size:28px}.ring.big.love{color:var(--rose);border-color:rgba(255,95,143,.5)}.ring.big.nope{color:var(--bad)}
+.deck-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .itemhero{margin:4px auto 6px;max-width:240px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 28px);background:rgba(246,241,234,.95);color:#120e0c;padding:11px 18px;border-radius:16px;font-weight:800;font-size:14px;z-index:30;max-width:90vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:rise .35s both}
 .prog{height:8px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden;margin-top:10px} .prog i{display:block;height:100%;background:var(--grad);transition:width .3s}
@@ -367,7 +382,7 @@ async function autoCleanLaundry(){
   for(const it of back){ it.status = "clean"; it.wears_since_wash = 0; it.dirty_until = null; await sb.from("wear_items").update({ status:"clean", wears_since_wash:0, dirty_until:null }).eq("id", it.id); }
   if(back.length) toast(`🧺 ${back.length} piece${back.length>1?"s":""} back from the wash`);
 }
-const quality = it => (it.is_special?2:0) + (it.formality||2)*0.5 + (it.score||0)*0.7 + (it.orig_path?0.3:0) + ((it.times_worn||0)===0?0.3:0);
+const quality = it => (it.is_special?2:0) + (it.formality||2)*0.5 + (it.score||0)*0.7 + (it.rating ? (it.rating-3)*0.9 : 0) + (it.orig_path?0.3:0) + ((it.times_worn||0)===0?0.3:0);
 
 /* ---------- the outfit engine (instant, whole year) ---------- */
 const sub = it => (it.subtype||"").toLowerCase() + " " + (it.name||"").toLowerCase();
@@ -384,7 +399,8 @@ function buildOutfit(d, used, seed=0, avoid=null, ctx={}){
   const MAIN = ["top","eastern","formal","sports"];
   const score = (it, extra=0) => {
     if(avoid && avoid.has(it.id)) extra -= ["top","eastern","formal","sports","outerwear","bottom"].includes(it.category) ? 14 : 4;
-    let s = (it.score||0)*1.5 - Math.abs((it.formality||2) - occ.formal)*2 + extra;
+    let s = (it.score||0)*1.5 + (it.rating ? (it.rating-3)*1.4 : 0) - Math.abs((it.formality||2) - occ.formal)*2 + extra;
+    if(it.rating === 1) s -= 6;                                        // 1 star: only if nothing else fits
     if(blocked.has(it.id)) s -= 80;                                   // in the wash
     if(reserved.has(it.id) && !occ.travel) s -= 60;                   // kept clean for the trip
     if(occ.travel) s += quality(it) * 1.6;                            // best pieces go on the trip
@@ -554,6 +570,43 @@ async function wore(d){
   rebuild(); render();
   if(!saved[d]?.checked) openLaundryCheck(d); else toast("Logged as worn ✓");
 }
+/* ---------- ratings: stars on every piece + a Tinder-style deck ---------- */
+const RATE_WORDS = ["","Not for me","Meh","Okay","Like it","Love it"];
+async function setRating(it, n){
+  it.rating = n; const { error } = await sb.from("wear_items").update({ rating:n }).eq("id", it.id);
+  if(error) toast(error.message); else { const r = store.get("ratedSince",0)+1; store.set("ratedSince", r); if(r>=8){ store.set("ratedSince",0); maybeLearn(true); } }
+}
+function openRateDeck(){
+  const queue = [...items.filter(i=>!i.rating), ...items.filter(i=>i.rating).sort(()=>Math.random()-.5)];
+  let k = 0, rated = 0;
+  const root = document.createElement("div"); root.id = "deck"; document.body.appendChild(root);
+  const close = () => { root.classList.add("out"); setTimeout(()=>root.remove(), 250); rebuild(); render(); if(rated) toast(`💘 ${rated} rated. I'll plan with your favourites`); };
+  const draw = () => {
+    const it = queue[k];
+    if(!it){ root.innerHTML = `<div class="deck-top"><button class="ring sm" id="dkX">✕</button></div><div class="deck-done"><h2>All done 💘</h2><p class="muted">${rated} pieces rated. Your favourites get planned more, low-rated ones less.</p><button class="btn glow big" id="dkEnd">Back to closet</button></div>`;
+      root.querySelector("#dkX").onclick = close; root.querySelector("#dkEnd").onclick = close; return; }
+    root.innerHTML = `<div class="deck-top"><button class="ring sm" id="dkX">✕</button><span class="small muted">${k+1} / ${queue.length}</span><button class="ring sm" id="dkSkip" aria-label="Skip">⤼</button></div>
+      <div class="deck-stack">${queue[k+1]?`<div class="dcard back">${plate(queue[k+1],"xl")}</div>`:""}
+        <div class="dcard" id="dkCard"><span class="stamp love">LOVE</span><span class="stamp nope">NOPE</span>${plate(it,"xl")}<h3>${esc(it.name)}</h3><p class="small muted">${CAT_ICON[it.category]} ${esc(CATS[it.category])}${it.rating?` · now ${"★".repeat(it.rating)}`:""}${it.times_worn?` · worn ${it.times_worn}×`:""}</p></div></div>
+      <div class="deck-stars">${[1,2,3,4,5].map(n=>`<button data-st="${n}" class="${(it.rating||0)>=n?"on":""}">★</button>`).join("")}</div>
+      <p class="small muted" style="text-align:center;margin:4px 0 0" id="dkWord">Swipe right = love it · left = not for me · or tap the stars</p>
+      <div class="deck-btns"><button class="ring big nope" id="dkNo">✕</button><button class="ring big love" id="dkYes">♥</button></div>`;
+    const card = root.querySelector("#dkCard");
+    const decide = async (n, dir) => { card.style.transition = "transform .35s ease, opacity .35s"; card.style.transform = `translateX(${dir*120}vw) rotate(${dir*30}deg)`; card.style.opacity = "0"; rated++; await setRating(it, n); k++; setTimeout(draw, 260); };
+    root.querySelector("#dkX").onclick = close;
+    root.querySelector("#dkSkip").onclick = () => { k++; draw(); };
+    root.querySelector("#dkNo").onclick = () => decide(1, -1);
+    root.querySelector("#dkYes").onclick = () => decide(5, 1);
+    root.querySelectorAll(".deck-stars [data-st]").forEach(b => { b.onmouseenter = () => { root.querySelector("#dkWord").textContent = RATE_WORDS[+b.dataset.st]; };
+      b.onclick = () => decide(+b.dataset.st, +b.dataset.st >= 3 ? 1 : -1); });
+    let x0 = null, dx = 0;
+    card.onpointerdown = e => { x0 = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = "none"; };
+    card.onpointermove = e => { if(x0==null) return; dx = e.clientX - x0; card.style.transform = `translateX(${dx}px) rotate(${dx/18}deg)`; card.querySelector(".love").style.opacity = Math.max(0, dx/120); card.querySelector(".nope").style.opacity = Math.max(0, -dx/120); };
+    card.onpointerup = () => { if(x0==null) return; x0 = null; if(dx > 110) decide(5, 1); else if(dx < -110) decide(1, -1); else { card.style.transition = "transform .3s"; card.style.transform = ""; card.querySelectorAll(".stamp").forEach(s=>s.style.opacity=0); } };
+  };
+  draw();
+}
+
 /* tonight's check: which of today's pieces need a wash */
 function laundryDue(){
   const h = new Date().getHours(), t = today(), y = addDays(t,-1);
@@ -891,6 +944,7 @@ function closetHtml(){
   return `<section class="hero rise"><div class="eyebrow">YOUR CLOSET</div><h1 class="occ">${items.length} pieces</h1>
     <div class="meta"><span class="pill">🪄 ${renders} in 3D</span><span class="pill">${Object.keys(counts).length} types</span></div></section>
     <div class="cta rise"><button class="btn big glow" data-add="1">📸 Add photos</button><button class="btn big ghost" id="addRenders">🪄 Add 3D renders</button></div>
+    <button class="glass rise lcard" id="rateDeck"><span class="li-ic">💘</span><span class="grow"><b>Rate my clothes</b><span class="small muted">${items.filter(i=>!i.rating).length ? `${items.filter(i=>!i.rating).length} not rated yet · swipe like Tinder` : "All rated · swipe again to update"}</span></span>›</button>
     ${items.some(i=>!i.cut_path && !cutTried.has(i.id))?`<button class="linkbtn rise" id="cutAll">✂️ Cut out backgrounds (${items.filter(i=>!i.cut_path && !cutTried.has(i.id)).length} pieces)</button>`:""}
     <div id="upProg" class="rise"></div>
     <details class="glass rise gem"><summary><b>🪄 Make 3D renders with your Gemini Pro</b><span class="small muted">tap to see how</span></summary>
@@ -898,7 +952,7 @@ function closetHtml(){
       <div class="acts"><button class="btn sm soft" id="copyRender">📋 Copy prompt</button><a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini ↗</a></div></details>
     ${items.some(i=>i.status==="dirty")?`<div class="glass rise row"><span class="grow small">🧺 <b>${items.filter(i=>i.status==="dirty").length} in the wash</b>, back on ${fmt(cleanAfter(addDays(today(),-1)),{weekday:"short",day:"numeric",month:"short"})}</span><button class="btn sm soft" id="allWashed">All washed</button></div>`:""}
     <div class="chips rise"><button data-cat="all" class="${closetCat==="all"?"on":""}">All ${items.length}</button>${items.some(i=>i.status==="dirty")?`<button data-cat="wash" class="${closetCat==="wash"?"on":""}">🧺 In the wash ${items.filter(i=>i.status==="dirty").length}</button>`:""}${Object.keys(CATS).filter(c=>counts[c]).map(c=>`<button data-cat="${c}" class="${closetCat===c?"on":""}">${CAT_ICON[c]} ${CATS[c]} ${counts[c]}</button>`).join("")}</div>
-    <div class="grid">${list.map((it,i)=>`<button class="tile tilt rise" data-item="${it.id}">${plate(it)}<span class="pn">${it.tagged?esc(it.name):"⏳ tagging…"}</span>${it.status==="dirty"?`<span class="badge">🧺</span>`:it.is_special?`<span class="badge">⭐</span>`:it.status==="dhobi"?`<span class="badge">away</span>`:it.orig_path?`<span class="badge">3D</span>`:""}</button>`).join("")}</div>`;
+    <div class="grid">${list.map((it,i)=>`<button class="tile tilt rise" data-item="${it.id}">${plate(it)}<span class="pn">${it.tagged?esc(it.name):"⏳ tagging…"}</span>${it.rating?`<span class="stars">${"★".repeat(it.rating)}<i>${"★".repeat(5-it.rating)}</i></span>`:""}${it.status==="dirty"?`<span class="badge">🧺</span>`:it.is_special?`<span class="badge">⭐</span>`:it.status==="dhobi"?`<span class="badge">away</span>`:it.orig_path?`<span class="badge">3D</span>`:""}</button>`).join("")}</div>`;
 }
 
 function settingsHtml(){
@@ -949,6 +1003,7 @@ function wire(){
   on("hcDone", () => setHaircut(today()));
   on("tryOn", () => tryOn());
   on("laundryOpen", () => openLaundryCheck(laundryDue()));
+  on("rateDeck", () => openRateDeck());
   on("allWashed", async () => { const dirty = items.filter(i=>i.status==="dirty"); for(const it of dirty){ it.status="clean"; it.dirty_until=null; it.wears_since_wash=0; await sb.from("wear_items").update({ status:"clean", dirty_until:null, wears_since_wash:0 }).eq("id", it.id); } toast(`✓ ${dirty.length} back in the closet`); rebuild(); render(); });
   on("noteSend", async () => { const t = $("noteText").value.trim(); if(!t) return;
     $("noteSend").disabled = true;
@@ -1035,6 +1090,7 @@ function openSwap(d, id){
 function openItem(id){
   const it = byId(id); if(!it) return;
   sheet(`<div class="itemhero tilt">${plate(it,"xl")}</div>
+    <div class="starrow" id="iStars">${[1,2,3,4,5].map(n=>`<button data-st="${n}" class="${(it.rating||0)>=n?"on":""}" aria-label="${n} stars">★</button>`).join("")}<span class="small muted">${it.rating?["","Not for me","Meh","Okay","Like it","Love it"][it.rating]:"How much do you like it?"}</span></div>
     <label class="f">Name</label><input class="field" id="iName" value="${esc(it.name)}">
     <div class="two"><div><label class="f">Type</label><select class="field" id="iCat">${Object.keys(CATS).map(c=>`<option value="${c}" ${it.category===c?"selected":""}>${CAT_ICON[c]} ${CATS[c]}</option>`).join("")}</select></div>
       <div><label class="f">Kind</label><input class="field" id="iSub" value="${esc(it.subtype||"")}" placeholder="polo, jeans, kurta…"></div></div>
@@ -1048,6 +1104,7 @@ function openItem(id){
     <p class="small muted">Worn ${it.times_worn||0} times${it.last_worn?`, last on ${fmt(it.last_worn,{day:"numeric",month:"short"})}`:""}${it.notes?`<br>💡 ${esc(it.notes)}`:""}</p>
     <div class="glass inner"><b>🪄 3D render</b><div class="acts"><button class="btn sm glow" id="iDown">⬇️ Download photo</button><button class="btn sm ghost" id="iCopyP">📋 Copy prompt</button><button class="btn sm ghost" id="iGem">📤 Share to Gemini</button><button class="btn sm ghost" id="iRep">Upload render</button>${it.orig_path?`<button class="btn sm ghost" id="iOrig">Use original photo</button>`:""}</div></div>
     <div class="acts"><button class="btn glow" id="iSave">Save</button><button class="btn ghost" id="iRetag">✨ Re-tag</button><button class="btn ghost danger" id="iDel">Delete</button></div>`, el => {
+    $("iStars").onclick = async e => { const b=e.target.closest("[data-st]"); if(!b) return; await setRating(it, +b.dataset.st); openItem(id); };
     if($("iLaundry")) $("iLaundry").onclick = e => { const b=e.target.closest("button"); if(!b) return; $("iLaundry").querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b)); };
     $("iForm").oninput = e => $("fV").textContent = e.target.value; $("iWarm").oninput = e => $("wV").textContent = e.target.value;
     $("iSave").onclick = async () => {

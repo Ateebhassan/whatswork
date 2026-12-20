@@ -131,13 +131,13 @@ async function tag(uid: string, ids: string[]) {
 
 // ---------- shared context ----------
 async function wardrobe(uid: string, cleanOnly = true) {
-  const items = await sql`select id, name, category, subtype, colors, pattern, style, formality, warmth, is_special, status, times_worn, last_worn, score
+  const items = await sql`select id, name, category, subtype, colors, pattern, style, formality, warmth, is_special, status, times_worn, last_worn, score, rating
     from public.wear_items where user_id = ${uid} and status <> 'retired' ${cleanOnly ? sql`and status = 'clean'` : sql``} order by category, name`;
   const key: Record<string, string> = {}, back: Record<string, string> = {};
   const lines = (items as any[]).map((it, i) => {
     const k = "i" + (i + 1); key[k] = it.id; back[it.id] = k;
     const lw = it.last_worn ? String(it.last_worn instanceof Date ? it.last_worn.toISOString().slice(0, 10) : it.last_worn).slice(0, 10) : "never";
-    return `${k}: ${it.name} | ${it.category}${it.subtype ? "/" + it.subtype : ""} | ${(it.colors || []).join("+")}${it.pattern && it.pattern !== "plain" ? " " + it.pattern : ""} | ${it.style} | formal ${it.formality} | warm ${it.warmth}${it.is_special ? " | SPECIAL (save for big days)" : ""}${!cleanOnly && it.status !== "clean" ? " | " + it.status : ""} | worn ${it.times_worn}x, last ${lw}${it.score ? ` | liked ${it.score > 0 ? "+" : ""}${Math.round(it.score * 10) / 10}` : ""}`;
+    return `${k}: ${it.name} | ${it.category}${it.subtype ? "/" + it.subtype : ""} | ${(it.colors || []).join("+")}${it.pattern && it.pattern !== "plain" ? " " + it.pattern : ""} | ${it.style} | formal ${it.formality} | warm ${it.warmth}${it.is_special ? " | SPECIAL (save for big days)" : ""}${!cleanOnly && it.status !== "clean" ? " | " + it.status : ""} | worn ${it.times_worn}x, last ${lw}${it.score ? ` | liked ${it.score > 0 ? "+" : ""}${Math.round(it.score * 10) / 10}` : ""}${it.rating ? ` | HIS RATING ${it.rating}/5` : ""}`;
   });
   return { items: items as any[], key, back, text: lines.join("\n") };
 }
@@ -171,7 +171,7 @@ Rules:
 - Match the occasion: formal/meeting/conference/summit/TEDx/ceremony days -> formality 4-5; Friday (Jummah) and Eid -> eastern (shalwar kameez/kurta) unless a formal event needs formal; normal college/work days -> smart casual (formality 2-3); home/night shift/holiday -> casual.
 - Items marked SPECIAL are only for big days (events, Eid, weddings, conferences). Never use them on ordinary days.
 - Don't repeat the same top within the repeat gap, and don't give the same full outfit twice in the plan. Prefer items worn less recently.
-- Respect his taste notes and past likes/dislikes strongly: repeat combinations he liked, avoid ones he disliked.
+- Respect his taste notes and past likes/dislikes strongly: repeat combinations he liked, avoid ones he disliked.\n- HIS RATING x/5 is how much he likes a piece: wear 4-5 star pieces often and on trips/big days, 1-2 star pieces rarely.
 - Colours must go together (neutrals with one accent, no clashing patterns).
 - If something essential is missing (e.g. no shoes in the list), still plan with what exists.`;
 
