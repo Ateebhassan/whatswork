@@ -164,6 +164,8 @@ input[type=range]{width:100%;accent-color:var(--ember)}
 .li{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)} .li:first-child{border-top:0}
 .prio{font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;text-transform:uppercase;letter-spacing:.04em}
 .prio.high{background:rgba(255,107,94,.2);color:var(--bad)} .prio.normal{background:rgba(243,199,123,.18);color:var(--gold)} .prio.low{background:var(--glass2);color:var(--muted)}
+.lcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-size:18px;color:var(--muted)}.lcard b{display:block;font-size:15px;color:var(--ink)}.lcard .small{display:block}
+.check .seg button{padding:6px 10px;font-size:12px}
 .itemhero{margin:4px auto 6px;max-width:240px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 28px);background:rgba(246,241,234,.95);color:#120e0c;padding:11px 18px;border-radius:16px;font-weight:800;font-size:14px;z-index:30;max-width:90vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:rise .35s both}
 .prog{height:8px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden;margin-top:10px} .prog i{display:block;height:100%;background:var(--grad);transition:width .3s}
@@ -249,6 +251,7 @@ async function onUser(u){
   $("login").classList.add("hidden"); $("app").classList.remove("hidden");
   $("main").innerHTML = `<div class="empty"><span class="spin"></span> Loading your wardrobe…</div>`;
   await Promise.all([loadAll(), loadWeather()]);
+  await autoCleanLaundry();
   rebuild(); render();
   autoSave().then(()=>dailyAI());
 }
@@ -317,7 +320,8 @@ function weatherFor(d){
   const m = parse(d).getMonth(); const [a,b] = CLIMATE[m];
   return { tmax:a, tmin:b, rain:0, code:null, normal:true, place: tr?.place||null, guess: !!tr };
 }
-function warmthTarget(w){ const feel = w.tmax*0.6 + w.tmin*0.4; return feel>=31?1:feel>=25?2:feel>=19?3:feel>=13?4:5; }
+// mostly the daytime high: 10-20°C days are "mild" (tee + simple jacket), only really cold days get the heavy stuff
+function warmthTarget(w){ const feel = w.tmax*0.75 + w.tmin*0.25; return feel>=30?1:feel>=24?2:feel>=14.5?3:feel>=9?4:5; }
 
 /* ---------- calendar (from WhatsWork) ---------- */
 function eventsOn(d){
@@ -351,23 +355,46 @@ function occasionFor(d){
   return { label: wday(d)===0 ? "Sunday · easy day" : "Regular day", style:"western", formal:2, big:false, events:titles };
 }
 
+/* ---------- laundry ---------- */
+// How many wears before a piece goes in the wash. Shoes, belts and accessories never do.
+const WASH_LIMIT = { top:1, eastern:1, sports:1, socks:1, bottom:3, formal:3 };
+const washable = it => it && WASH_LIMIT[it.category] != null;
+// Clothes go in the wash on Sunday and are back in the closet on Monday.
+function cleanAfter(d){ let s = addDays(d, 1); while(wday(s) !== 0) s = addDays(s, 1); return addDays(s, 1); }
+const isDirtyOn = (it, d) => it.status === "dirty" && (!it.dirty_until || it.dirty_until > d);
+async function autoCleanLaundry(){
+  const t = today(), back = items.filter(i => i.status === "dirty" && i.dirty_until && i.dirty_until <= t);
+  for(const it of back){ it.status = "clean"; it.wears_since_wash = 0; it.dirty_until = null; await sb.from("wear_items").update({ status:"clean", wears_since_wash:0, dirty_until:null }).eq("id", it.id); }
+  if(back.length) toast(`🧺 ${back.length} piece${back.length>1?"s":""} back from the wash`);
+}
+const quality = it => (it.is_special?2:0) + (it.formality||2)*0.5 + (it.score||0)*0.7 + (it.orig_path?0.3:0) + ((it.times_worn||0)===0?0.3:0);
+
 /* ---------- the outfit engine (instant, whole year) ---------- */
 const sub = it => (it.subtype||"").toLowerCase() + " " + (it.name||"").toLowerCase();
 const isNeutral = it => (it.colors||[]).length===0 || NEUTRAL.test((it.colors||[])[0]||"");
 const patterned = it => it.pattern && !/plain|solid/i.test(it.pattern);
-function buildOutfit(d, used, seed=0, avoid=null){
+const CHAPPAL = /chappal|sandal|khussa|khewri|kheri|kolhapuri|peshawari/, SPORTY = /sneaker|trainer|sport|running|chunky|slide|flip/;
+const BOOT = /boot/, WARMBOOT = /fur|lined|snow|winter boot/;
+// ctx: { blocked:Set (in the wash that day), reserved:Set (kept clean for a trip), trip:bool }
+function buildOutfit(d, used, seed=0, avoid=null, ctx={}){
   const occ = occasionFor(d), w = weatherFor(d), wt = warmthTarget(w), gap = prefs.repeat_gap||7;
-  const near = diff(today(), d) <= 2;
+  const near = diff(today(), d) <= 2, blocked = ctx.blocked || new Set(), reserved = ctx.reserved || new Set();
   const pool = items.filter(i => i.status!=="retired" && !(near && i.status==="dhobi"));
-  const allowSpecial = occ.big;
+  const allowSpecial = occ.big || occ.travel;
+  const MAIN = ["top","eastern","formal","sports"];
   const score = (it, extra=0) => {
     if(avoid && avoid.has(it.id)) extra -= ["top","eastern","formal","sports","outerwear","bottom"].includes(it.category) ? 14 : 4;
     let s = (it.score||0)*1.5 - Math.abs((it.formality||2) - occ.formal)*2 + extra;
+    if(blocked.has(it.id)) s -= 80;                                   // in the wash
+    if(reserved.has(it.id) && !occ.travel) s -= 60;                   // kept clean for the trip
+    if(occ.travel) s += quality(it) * 1.6;                            // best pieces go on the trip
+    else if(!occ.big) s -= Math.max(0, quality(it) - 2.2) * 0.8;      // ordinary days: save the nicest pieces
     if(it.is_special) s += allowSpecial ? 3 : -100;
     const last = used[it.id];
-    if(last){ const g = diff(last, d); const main = ["top","eastern","formal","sports"].includes(it.category);
-      if(main && g < gap) s -= 40 - g*3; else if(main) s += Math.min(g-gap,14)*0.25; else if(it.category==="bottom" && g < 2) s -= 6; else if(it.category==="outerwear" && g<1) s -= 1; }
-    else if(["top","eastern","formal","sports"].includes(it.category)) s += 3;
+    if(last){ const g = diff(last, d); const main = MAIN.includes(it.category);
+      if(main && g < gap) s -= 40 - g*3; else if(main) s += Math.min(g-gap,14)*0.25; else if(it.category==="bottom" && g < 2) s -= 3;
+      else if(it.category==="outerwear" && g < 3) s -= (3-g)*1.6; else if(it.category==="shoes" && g < 2) s -= 1.2; }
+    else if(MAIN.includes(it.category)) s += 3;
     s += hash(d + it.id + seed) * 2.5;
     return s;
   };
@@ -377,76 +404,116 @@ function buildOutfit(d, used, seed=0, avoid=null){
   let style = occ.style;
   if(style==="eastern" && !of("eastern").some(i=>!/waistcoat/.test(sub(i)))) style = "western";
   if(style==="formal" && !of("formal").length) style = "western";
+  // 1. the outer layer decides how warm the rest needs to be (10-20°C = a tee or light top + one simple jacket)
+  let outer = null;
+  if(w.tmax < 24 && wt >= 3){
+    let outs = of("outerwear").filter(i => (i.warmth||3) < 5 || wt >= 5);
+    if(style==="formal") outs = w.tmax < 15 ? outs.filter(i=>/coat|overcoat|trench/.test(sub(i))) : [];
+    else if(style==="eastern") outs = outs.filter(i=>!/hood|graphic|track|varsity/.test(sub(i)));
+    else if(occ.formal>=3) outs = outs.filter(i=>!/hoodie|track/.test(sub(i)));
+    if(style!=="eastern" || wt>=4) outer = best(outs, it => -Math.abs((it.warmth||3) - wt)*1.8);
+  }
+  const innerWarm = outer ? Math.max(1, wt-1) : Math.min(wt, 4);
   let needBottom = true, needTop = true, main = null;
   if(style==="eastern"){
     main = best(of("eastern").filter(i=>!/waistcoat/.test(sub(i)))); pick.push(main); needTop=false; needBottom=false;
-    if(occ.formal>=4 || wt>=4){ const wc = best(of("eastern").filter(i=>/waistcoat/.test(sub(i)))); if(wc) pick.push(wc); }
+    if(occ.formal>=4 || (wt>=4 && !outer)){ const wc = best(of("eastern").filter(i=>/waistcoat/.test(sub(i)))); if(wc) pick.push(wc); }
   } else if(style==="formal"){
     main = best(of("formal").filter(i=>!/waistcoat/.test(sub(i)))); pick.push(main);
     if(/suit/.test(sub(main))) needBottom = false;
   }
-  const fWarm = it => -Math.abs((it.warmth||2) - Math.min(wt,3))*1.2;
   if(needTop){
     let tops = of("top"); if(occ.travel && of("sports").length && hash(d)>.6) tops = tops.concat(of("sports"));
     if(style==="formal") tops = tops.filter(i=>/shirt/.test(sub(i))).length ? tops.filter(i=>/shirt/.test(sub(i))) : tops;
-    const t = best(tops, fWarm); if(t) pick.push(t);
+    const t = best(tops, it => -Math.abs((it.warmth||2) - innerWarm)*1.4 + (outer && patterned(outer) && patterned(it) ? -3 : 0)); if(t) pick.push(t);
   }
   if(needBottom){
     const top = pick.find(i=>i.category==="top") || main;
     let bots = of("bottom"); if(style==="formal" || occ.formal>=3){ const smart = bots.filter(i=>/chino|trouser|pant|formal|dress/.test(sub(i))); if(smart.length) bots = smart; }
     const b = best(bots, it => {
-      let x = -Math.abs((it.warmth||2) - Math.min(wt,3))*0.6;
+      let x = 0;
       if(top){ if(!isNeutral(top) && !isNeutral(it) && (top.colors||[])[0]!==(it.colors||[])[0]) x -= 3; if(patterned(top) && patterned(it)) x -= 4; if((top.colors||[])[0] && (top.colors||[])[0]===(it.colors||[])[0] && !/denim|blue/.test((it.colors||[])[0])) x -= 1.5; }
       return x;
     });
     if(b) pick.push(b);
   }
-  const cold = w.tmax < 22 || w.tmin < 9;
-  if(cold){
-    let outs = of("outerwear").filter(i => (i.warmth||3) < 5 || wt >= 5);   // warmest pieces only on very cold days
-    if(style==="formal") outs = w.tmax < 15 ? outs.filter(i=>/coat|overcoat|trench/.test(sub(i))) : [];
-    else if(style==="eastern") outs = outs.filter(i=>/shawl|coat|chadar|chaddar/.test(sub(i)));
-    else if(occ.formal>=3) outs = outs.filter(i=>!/hoodie|track/.test(sub(i)));
-    const o = best(outs, it => -Math.abs((it.warmth||3) - wt)*1.5); if(o) pick.push(o);
-  }
-  if(w.tmax < 17){ const s = best(of("scarf")); if(s) pick.push(s); }
-  const CHAPPAL = /chappal|sandal|khussa|khewri|kheri|kolhapuri|peshawari/, SPORTY = /sneaker|trainer|sport|running|chunky|slide|flip/;
+  if(outer) pick.push(outer);
+  if(wt >= 5 || w.tmax < 12){ const s = best(of("scarf")); if(s) pick.push(s); }
+  if(wt >= 5 || (occ.travel && wt >= 4)){ const cap = best(of("accessory").filter(i=>/cap|beanie|hat/.test(sub(i)))); if(cap) pick.push(cap); }
+  // 2. shoes that suit the rest of the outfit
+  const clothes = pick.filter(Boolean).filter(i=>!["accessory","scarf"].includes(i.category));
+  const avgF = clothes.length ? clothes.reduce((s,i)=>s+(i.formality||2),0)/clothes.length : occ.formal;
+  const casualPiece = clothes.some(i => (i.formality||2) <= 1 || /graphic|hoodie|track|jogger/.test(sub(i)));
+  const bottom = pick.find(i=>i?.category==="bottom"), bc = ((bottom?.colors||[])[0]||"") + " " + sub(bottom||{});
   let shoes = of("shoes");
-  if(style==="eastern"){ let ok = shoes.filter(i=>!SPORTY.test(sub(i)));                                 // never sneakers with shalwar kameez
-    if(wt >= 4 || w.tmin < 10){ const closed = ok.filter(i=>!CHAPPAL.test(sub(i))); if(closed.length) ok = closed; }  // cold: closed shoes + socks, no chappal
+  if(style==="eastern"){ let ok = shoes.filter(i=>!SPORTY.test(sub(i)) && !BOOT.test(sub(i)));        // never sneakers or boots with shalwar kameez
+    if(wt >= 4 || w.tmin < 10){ const closed = ok.filter(i=>!CHAPPAL.test(sub(i))); if(closed.length) ok = closed; }  // cold: closed shoes + socks
     if(ok.length) shoes = ok; }
-  else { const ok = shoes.filter(i=>!CHAPPAL.test(sub(i))); if(ok.length) shoes = ok; }                    // chappal/khussa only with shalwar kameez
+  else { const ok = shoes.filter(i=>!CHAPPAL.test(sub(i))); if(ok.length) shoes = ok; }                // chappal/khussa only with shalwar kameez
   const shoe = best(shoes, it => {
-    const t = sub(it); let x = 0;
-    if(style==="eastern") x += /chappal|sandal|khussa|kolhapuri|peshawari|loafer/.test(t)?4:-1;
-    else if(style==="formal" || occ.formal>=4) x += /oxford|derby|formal|loafer|brogue|leather/.test(t)?4:/sneaker|trainer|sport|slide|flip/.test(t)?-4:0;
-    else x += /sneaker|trainer|boot|casual|loafer/.test(t)?2:/flip|slide/.test(t)?-2:0;
-    if(occ.travel) x += /boot|hiking|trainer|sneaker/.test(t)?3:0;
-    if(cold && /sandal|chappal|slide|flip/.test(t) && style!=="eastern") x -= 3;
+    const t = sub(it), c = (it.colors||[])[0]||""; let x = -Math.abs((it.formality||2) - avgF)*2;
+    if(style==="eastern") x += /chappal|khussa|kolhapuri|peshawari|loafer/.test(t)?3:0;
+    if(/oxford|derby|dress|formal|brogue/.test(t) && casualPiece) x -= 4;                               // no dress shoes with hoodies and graphic tees
+    if(BOOT.test(t)){ if(WARMBOOT.test(t)) x += wt>=5 ? 3 : -8; else x += (wt>=4 || occ.travel) ? 2 : -4; }   // boots only for real cold or travel
+    if(occ.travel) x += /boot|hiking|trainer|sneaker/.test(t)?2:-1;
+    if(/brown|tan|camel/.test(c)) x += /navy|khaki|beige|blue|denim|olive|brown|grey|gray|cream/.test(bc)?1.5:/black/.test(bc)?-1:0;
+    if(/black/.test(c)) x += /black|grey|gray|charcoal/.test(bc)?1.5:/khaki|beige|brown|cream/.test(bc)?-1.5:0;
+    if(/white/.test(c) && SPORTY.test(t)) x += (/jean|denim|chino/.test(bc) && avgF<=2.6) ? 1.2 : 0;
     if(w.rain>3 && /suede|canvas/.test(t)) x -= 3;
     return x;
   });
   if(shoe) pick.push(shoe);
-  if(shoe && !/sandal|chappal|slide|flip|khussa|kolhapuri|peshawari/.test(sub(shoe))){ const so = best(of("socks"), it => -Math.abs((it.warmth||2)-wt)); if(so) pick.push(so); }
+  if(shoe && !CHAPPAL.test(sub(shoe))){ const so = best(of("socks"), it => -Math.abs((it.warmth||2)-wt)); if(so) pick.push(so); }
   if(occ.formal>=3 || occ.big){ const watch = best(of("accessory").filter(i=>/watch/.test(sub(i)))); if(watch) pick.push(watch); }
-  if(pick.some(i=>i.category==="bottom") && occ.formal>=3){ const belt = best(of("accessory").filter(i=>/belt/.test(sub(i)))); if(belt) pick.push(belt); }
+  if(pick.some(i=>i?.category==="bottom") && occ.formal>=3){ const belt = best(of("accessory").filter(i=>/belt/.test(sub(i)))); if(belt) pick.push(belt); }
   const ids = [...new Set(pick.filter(Boolean).map(i=>i.id))];
   const feel = wt>=5?"cold":wt===4?"chilly":wt===3?"mild":wt===2?"warm":"hot";
-  return { date:d, item_ids:ids, occasion:occ.label, reason:`${occ.label} · ${Math.round(w.tmax)}°/${Math.round(w.tmin)}° ${feel}${occ.travel&&!tripOn(d)?" in Sargodha. Add this trip in Trips for the real weather there":w.normal?" (usual for the month)":""}`, source:"auto", computed:true };
+  return { date:d, item_ids:ids, occasion:occ.label, reason:`${occ.label} · ${Math.round(w.tmax)}°/${Math.round(w.tmin)}° ${feel}${occ.travel&&!tripOn(d)?" (Sargodha weather, add the trip in Trips for the real weather there)":w.normal?" (usual for the month)":""}`, source:"auto", computed:true };
 }
+
+/* plan the whole year: trips first (best clean pieces kept for them), then day by day with the laundry cycle */
+let blockedAt = {}, reservedAt = {};
 function rebuild(){
-  plan = {}; const used = {};
+  plan = {}; blockedAt = {}; reservedAt = {};
+  const used = {};
   Object.values(saved).filter(o=>o.date<today()).sort((a,b)=>a.date<b.date?-1:1).forEach(o=>o.item_ids.forEach(id=>used[id]=o.date));
   items.forEach(i=>{ if(i.last_worn && (!used[i.id] || used[i.id]<i.last_worn)) used[i.id]=i.last_worn; });
   if(!items.length) return;
-  let d = today();
-  for(let n=0;n<=366;n++){
+  const t = today(), END = 366;
+  // laundry state as it is now
+  const dirtyUntil = {}, wears = {};
+  items.forEach(i => { if(i.status==="dirty") dirtyUntil[i.id] = i.dirty_until || cleanAfter(t); wears[i.id] = i.wears_since_wash||0; });
+  const blockedOn = d => new Set(Object.keys(dirtyUntil).filter(id => dirtyUntil[id] > d));
+  const wear = (ids, d) => ids.forEach(id => { const it = byId(id); if(!washable(it)) return; wears[id] = (wears[id]||0) + 1; if(wears[id] >= WASH_LIMIT[it.category]){ dirtyUntil[id] = cleanAfter(d); wears[id] = 0; } });
+  // trips in the next 3 weeks: plan them first and keep their pieces clean beforehand
+  const tripPlans = {}, reserve = [];
+  let d = t;
+  for(let n=0; n<21; n++, d=addDays(d,1)){
+    if(!occasionFor(d).travel) continue;
+    const start = d; let e = d; while(occasionFor(addDays(e,1)).travel) e = addDays(e,1);
+    const tdirty = { ...dirtyUntil }, tw = { ...wears }, tused = { ...used }, rs = new Set();
+    for(let x = start; x <= e; x = addDays(x,1)){
+      const s = saved[x];
+      const bl = new Set(Object.keys(tdirty).filter(id => tdirty[id] > start));   // must be clean when the trip starts
+      const o = (s && s.item_ids?.length) ? s : buildOutfit(x, tused, seeds[x]||0, null, { blocked:bl });
+      tripPlans[x] = o; o.item_ids.forEach(id => { tused[id] = x; const it = byId(id); if(washable(it)){ rs.add(id); tw[id]=(tw[id]||0)+1; if(tw[id] >= WASH_LIMIT[it.category]) tdirty[id] = "9999-12-31"; } });
+    }
+    reserve.push({ from:addDays(start,-14), to:start, ids:rs });
+    n += diff(start, e); d = e;
+  }
+  d = t;
+  for(let n=0; n<=END; n++, d=addDays(d,1)){
+    const blocked = blockedOn(d), reserved = new Set();
+    reserve.forEach(r => { if(d >= r.from && d < r.to) r.ids.forEach(id => reserved.add(id)); });
+    blockedAt[d] = blocked; reservedAt[d] = reserved;
     const s = saved[d];
-    const o = (s && s.item_ids?.length) ? s : buildOutfit(d, used, seeds[d]||0);
+    const o = (s && s.item_ids?.length) ? s : (tripPlans[d] || buildOutfit(d, used, seeds[d]||0, null, { blocked, reserved }));
     plan[d] = o; o.item_ids.forEach(id=>used[id]=d);
-    d = addDays(d,1);
+    const done = d === t && s?.checked;                 // tonight's check already put the real state in the closet
+    if(!done) wear(o.item_ids, d);
   }
 }
+const availOn = (d, id) => !(blockedAt[d]?.has(id)) && !(reservedAt[d]?.has(id));
 function mainItem(o){ const its=(o?.item_ids||[]).map(byId).filter(Boolean); return its.find(i=>["eastern","formal"].includes(i.category)) || its.find(i=>i.category==="top") || its[0]; }
 
 /* ---------- saving + learning ---------- */
@@ -484,14 +551,54 @@ async function wore(d){
   if(o.status==="worn"){ await saveOutfit(d,{ status:"planned" }); toast("Unmarked"); render(); return; }
   await saveOutfit(d, { status:"worn" });
   for(const id of o.item_ids){ const it=byId(id); if(!it) continue; it.times_worn=(it.times_worn||0)+1; it.last_worn=d; await sb.from("wear_items").update({ times_worn:it.times_worn, last_worn:d }).eq("id",id); }
-  toast("Logged as worn ✓"); rebuild(); render();
+  rebuild(); render();
+  if(!saved[d]?.checked) openLaundryCheck(d); else toast("Logged as worn ✓");
+}
+/* tonight's check: which of today's pieces need a wash */
+function laundryDue(){
+  const h = new Date().getHours(), t = today(), y = addDays(t,-1);
+  if(h >= 19 && plan[t]?.item_ids?.some(id=>washable(byId(id))) && !saved[t]?.checked) return t;
+  if(h < 13 && saved[y] && saved[y].status==="worn" && !saved[y].checked) return y;
+  return null;
+}
+function laundryCardHtml(){
+  const d = laundryDue(); if(!d || viewDate) return "";
+  return `<button class="glass rise lcard" id="laundryOpen"><span class="li-ic">🧺</span><span class="grow"><b>${d===today()?"Tonight's laundry check":"Yesterday's laundry check"}</b><span class="small muted">Tap what needs a wash. It goes in Sunday's wash and is back on Monday.</span></span>›</button>`;
+}
+function openLaundryCheck(d){
+  const o = plan[d], its = (o?.item_ids||[]).map(byId).filter(washable);
+  if(!its.length){ toast("Logged ✓"); return; }
+  const pickDirty = it => ((it.wears_since_wash||0) + 1) >= (WASH_LIMIT[it.category]||1);
+  const state = Object.fromEntries(its.map(it=>[it.id, pickDirty(it)]));
+  const back = fmt(cleanAfter(d),{weekday:"long",day:"numeric",month:"short"});
+  const draw = () => sheet(`<h2>🧺 What needs a wash?</h2><p class="small muted" style="margin:0 0 8px">${saved[d]?.status==="worn"?"":"Marks this outfit as worn. "}Dirty pieces go in Sunday's wash and are back in your closet on ${back}. Shoes and accessories are skipped.</p>
+    ${its.map(it=>`<div class="check">${plate(it,"mini")}<span class="grow"><b>${esc(it.name)}</b><span class="small muted" style="display:block">${it.category==="bottom"?`Worn ${(it.wears_since_wash||0)+1}× since washing`:CATS[it.category]}</span></span>
+      <span class="seg"><button data-ls="${it.id}" data-v="0" class="${state[it.id]?"":"on"}">Clean</button><button data-ls="${it.id}" data-v="1" class="${state[it.id]?"on":""}">🧺 Dirty</button></span></div>`).join("")}
+    <div class="acts"><button class="btn glow wide" id="lsSave">Save</button></div>`, el => {
+    el.onclick = async e => { const b = e.target.closest("[data-ls]"); if(b){ state[b.dataset.ls] = b.dataset.v==="1"; return draw(); }
+      if(e.target.closest("#lsSave")) { await saveLaundry(d, its, state); } };
+  });
+  draw();
+}
+async function saveLaundry(d, its, state){
+  if(saved[d]?.status!=="worn"){ await saveOutfit(d, { status:"worn" }); for(const id of plan[d].item_ids){ const it=byId(id); if(!it) continue; it.times_worn=(it.times_worn||0)+1; it.last_worn=d; await sb.from("wear_items").update({ times_worn:it.times_worn, last_worn:d }).eq("id",id); } }
+  let n = 0;
+  for(const it of its){
+    if(state[it.id]){ it.status="dirty"; it.dirty_until=cleanAfter(d); it.wears_since_wash=0; n++; }
+    else { it.wears_since_wash=(it.wears_since_wash||0)+1; }
+    await sb.from("wear_items").update({ status:it.status, dirty_until:it.dirty_until||null, wears_since_wash:it.wears_since_wash }).eq("id", it.id);
+  }
+  await saveOutfit(d, { checked:true });
+  closeSheet(); rebuild(); render();
+  toast(n ? `🧺 ${n} in the wash, back ${fmt(cleanAfter(d),{weekday:"short",day:"numeric",month:"short"})}` : "All clean, back in your closet ✓");
 }
 async function replan(d){
   seeds[d]=(seeds[d]||0)+1;
   const cur = plan[d]?.item_ids||[], avoid = new Set([...(replan.seen?.[d]||[]), ...cur]);
   (replan.seen = replan.seen||{})[d] = [...avoid].slice(-30);
-  let o = buildOutfit(d, usedBefore(d), seeds[d], avoid);
-  if(!o.item_ids.length || o.item_ids.join()===cur.join()){ replan.seen[d] = cur; o = buildOutfit(d, usedBefore(d), seeds[d]+7, new Set(cur)); }
+  const ctx = { blocked: blockedAt[d], reserved: reservedAt[d] };
+  let o = buildOutfit(d, usedBefore(d), seeds[d], avoid, ctx);
+  if(!o.item_ids.length || o.item_ids.join()===cur.join()){ replan.seen[d] = cur; o = buildOutfit(d, usedBefore(d), seeds[d]+7, new Set(cur), ctx); }
   plan[d]=o;
   const saved_ = await saveOutfit(d, { item_ids:o.item_ids, reason:o.reason, occasion:o.occasion, source:"auto", rating:null, look_path:null });
   if(!saved_) return;
@@ -518,12 +625,19 @@ async function dailyAI(force=false){
   for(let n=0;n<7;n++){ const d=addDays(today(),n), s=saved[d];
     if(s && (s.source==="manual" || s.rating || s.status==="worn")) continue;
     const occ=occasionFor(d), w=weatherFor(d);
-    days.push({ date:d, weekday:WD[wday(d)], tmax:w.tmax, tmin:w.tmin, rain:w.rain||0, place:w.place||"Sargodha", occasion:occ.label, events:occ.events, big:occ.big }); }
+    days.push({ date:d, weekday:WD[wday(d)], tmax:w.tmax, tmin:w.tmin, rain:w.rain||0, place:w.place||(occ.travel?occ.label:"Sargodha"), occasion:occ.label, events:occ.events, big:occ.big, trip:!!occ.travel,
+      avail: items.filter(i=>i.status!=="retired" && availOn(d,i.id)).map(i=>i.id), suggest: plan[d]?.item_ids||[] }); }
   if(!days.length) return;
   aiBusy = true; render();
   try{
     const r = await ai("plan", { days });
-    const rows = (r.days||[]).filter(x=>days.some(d=>d.date===x.date)).map(x=>({ user_id:me.id, date:x.date, item_ids:x.item_ids, reason:x.reason, occasion:occasionFor(x.date).label, source:"ai", updated_at:new Date().toISOString() }));
+    // keep only AI days that respect the laundry and trip rules: available pieces, no top/kameez twice before it's washed
+    const seen = {}, okDays = [];
+    (r.days||[]).filter(x=>days.some(d=>d.date===x.date)).sort((a,b)=>a.date<b.date?-1:1).forEach(x=>{
+      const day = days.find(d=>d.date===x.date), av = new Set(day.avail);
+      const bad = x.item_ids.some(id => !av.has(id) || (washable(byId(id)) && WASH_LIMIT[byId(id).category]===1 && seen[id]));
+      if(bad) return; x.item_ids.forEach(id=>seen[id]=1); okDays.push(x); });
+    const rows = okDays.map(x=>({ user_id:me.id, date:x.date, item_ids:x.item_ids, reason:x.reason, occasion:occasionFor(x.date).label, source:"ai", updated_at:new Date().toISOString() }));
     if(rows.length){ const { data } = await sb.from("wear_outfits").upsert(rows,{ onConflict:"user_id,date" }).select(); (data||[]).forEach(o=>saved[o.date]=o); }
     store.set("aiDay", today()); if(force) toast(`✨ AI planned ${rows.length} days`);
   }catch(e){ if(force) toast("AI: "+e.message, 5000); }
@@ -722,6 +836,7 @@ function todayHtml(){
     <h1 class="occ ${occ.big?"big":""}">${occ.big?"⭐ ":""}${esc(occ.label)}</h1>
     <div class="meta"><span class="pill">${WX_ICON(w.code)} ${Math.round(w.tmax)}° / ${Math.round(w.tmin)}° ${feel}</span>${w.place?`<span class="pill">📍 ${esc(w.place)}</span>`:""}<span class="pill gold">${src}</span></div>
   </section>
+  ${laundryCardHtml()}
   ${aiBusy?`<div class="glass row rise"><span class="spin"></span><span class="small">AI is planning your week…</span></div>`:""}
   ${untagged?`<div class="glass row rise"><span class="grow small">${untagged} item${untagged>1?"s":""} still need tagging</span><button class="btn sm soft" id="tagAll">Tag now</button></div>`:""}
   <div class="stage-wrap rise">
@@ -771,7 +886,7 @@ function haircutHtml(){
 
 function closetHtml(){
   const counts = {}; items.forEach(i=>counts[i.category]=(counts[i.category]||0)+1);
-  const list = items.filter(i=>closetCat==="all"||i.category===closetCat).sort((a,b)=>ORDER.indexOf(a.category)-ORDER.indexOf(b.category)||(a.name||"").localeCompare(b.name||""));
+  const list = items.filter(i=>closetCat==="all"||(closetCat==="wash"?i.status==="dirty":i.category===closetCat)).sort((a,b)=>ORDER.indexOf(a.category)-ORDER.indexOf(b.category)||(a.name||"").localeCompare(b.name||""));
   const renders = items.filter(i=>i.orig_path).length;
   return `<section class="hero rise"><div class="eyebrow">YOUR CLOSET</div><h1 class="occ">${items.length} pieces</h1>
     <div class="meta"><span class="pill">🪄 ${renders} in 3D</span><span class="pill">${Object.keys(counts).length} types</span></div></section>
@@ -781,8 +896,9 @@ function closetHtml(){
     <details class="glass rise gem"><summary><b>🪄 Make 3D renders with your Gemini Pro</b><span class="small muted">tap to see how</span></summary>
       <ol class="small steps"><li>Open any item below, tap <b>Send to Gemini</b>. It shares the photo and copies the prompt.</li><li>In the Gemini app, choose <b>Create image</b> (Nano Banana Pro), paste the prompt, send.</li><li>Save the picture. When you have a few, tap <b>Add 3D renders</b> above and pick them all. I match each one to the right item.</li></ol>
       <div class="acts"><button class="btn sm soft" id="copyRender">📋 Copy prompt</button><a class="btn sm ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini ↗</a></div></details>
-    <div class="chips rise"><button data-cat="all" class="${closetCat==="all"?"on":""}">All ${items.length}</button>${Object.keys(CATS).filter(c=>counts[c]).map(c=>`<button data-cat="${c}" class="${closetCat===c?"on":""}">${CAT_ICON[c]} ${CATS[c]} ${counts[c]}</button>`).join("")}</div>
-    <div class="grid">${list.map((it,i)=>`<button class="tile tilt rise" data-item="${it.id}">${plate(it)}<span class="pn">${it.tagged?esc(it.name):"⏳ tagging…"}</span>${it.is_special?`<span class="badge">⭐</span>`:it.status==="dhobi"?`<span class="badge">🧺</span>`:it.orig_path?`<span class="badge">3D</span>`:""}</button>`).join("")}</div>`;
+    ${items.some(i=>i.status==="dirty")?`<div class="glass rise row"><span class="grow small">🧺 <b>${items.filter(i=>i.status==="dirty").length} in the wash</b>, back on ${fmt(cleanAfter(addDays(today(),-1)),{weekday:"short",day:"numeric",month:"short"})}</span><button class="btn sm soft" id="allWashed">All washed</button></div>`:""}
+    <div class="chips rise"><button data-cat="all" class="${closetCat==="all"?"on":""}">All ${items.length}</button>${items.some(i=>i.status==="dirty")?`<button data-cat="wash" class="${closetCat==="wash"?"on":""}">🧺 In the wash ${items.filter(i=>i.status==="dirty").length}</button>`:""}${Object.keys(CATS).filter(c=>counts[c]).map(c=>`<button data-cat="${c}" class="${closetCat===c?"on":""}">${CAT_ICON[c]} ${CATS[c]} ${counts[c]}</button>`).join("")}</div>
+    <div class="grid">${list.map((it,i)=>`<button class="tile tilt rise" data-item="${it.id}">${plate(it)}<span class="pn">${it.tagged?esc(it.name):"⏳ tagging…"}</span>${it.status==="dirty"?`<span class="badge">🧺</span>`:it.is_special?`<span class="badge">⭐</span>`:it.status==="dhobi"?`<span class="badge">away</span>`:it.orig_path?`<span class="badge">3D</span>`:""}</button>`).join("")}</div>`;
 }
 
 function settingsHtml(){
@@ -832,6 +948,8 @@ function wire(){
   on("hcSet", () => setHaircut($("hcDate").value));
   on("hcDone", () => setHaircut(today()));
   on("tryOn", () => tryOn());
+  on("laundryOpen", () => openLaundryCheck(laundryDue()));
+  on("allWashed", async () => { const dirty = items.filter(i=>i.status==="dirty"); for(const it of dirty){ it.status="clean"; it.dirty_until=null; it.wears_since_wash=0; await sb.from("wear_items").update({ status:"clean", dirty_until:null, wears_since_wash:0 }).eq("id", it.id); } toast(`✓ ${dirty.length} back in the closet`); rebuild(); render(); });
   on("noteSend", async () => { const t = $("noteText").value.trim(); if(!t) return;
     $("noteSend").disabled = true;
     const { data, error } = await sb.from("wear_notes").insert({ user_id:me.id, text:t.slice(0,1000) }).select().single();
@@ -897,9 +1015,9 @@ function openSwap(d, id){
   const cur = byId(id); if(!cur) return;
   const occ = occasionFor(d), wt = warmthTarget(weatherFor(d));
   const alts = items.filter(i=>i.category===cur.category && i.id!==id && i.status!=="retired")
-    .map(i=>({ i, s:(i.score||0) - Math.abs(i.formality-occ.formal) - Math.abs(i.warmth-wt)*0.6 - (i.is_special&&!occ.big?3:0) })).sort((a,b)=>b.s-a.s).map(x=>x.i);
+    .map(i=>({ i, s:(i.score||0) - Math.abs(i.formality-occ.formal) - Math.abs(i.warmth-wt)*0.6 - (i.is_special&&!occ.big?3:0) - (availOn(d,i.id)?0:20) })).sort((a,b)=>b.s-a.s).map(x=>x.i);
   sheet(`<h2>Swap ${esc(cur.name)}</h2><p class="small muted" style="margin:0 0 10px">Best fits for ${esc(rel(d).toLowerCase())} first. I remember what you pick.</p>
-    <div class="grid">${alts.map(a=>`<button class="tile tilt" data-pick="${a.id}">${plate(a)}<span class="pn">${esc(a.name)}</span></button>`).join("") || `<div class="empty" style="grid-column:1/-1">No other ${esc(CATS[cur.category].toLowerCase())} yet.</div>`}</div>
+    <div class="grid">${alts.map(a=>`<button class="tile tilt" data-pick="${a.id}">${plate(a)}<span class="pn">${esc(a.name)}</span>${blockedAt[d]?.has(a.id)?`<span class="badge">🧺 wash</span>`:reservedAt[d]?.has(a.id)?`<span class="badge">🧳 trip</span>`:""}</button>`).join("") || `<div class="empty" style="grid-column:1/-1">No other ${esc(CATS[cur.category].toLowerCase())} yet.</div>`}</div>
     <div class="acts"><button class="btn ghost danger" data-remove="1">Remove from outfit</button></div>`, el => {
     el.onclick = async e => { const b=e.target.closest("button"); if(!b) return;
       const o = plan[d]; let ids = o.item_ids.slice(), note;
@@ -924,16 +1042,19 @@ function openItem(id){
     <div class="two"><div><label class="f">Dressy <b id="fV">${it.formality}</b>/5</label><input type="range" min="1" max="5" id="iForm" value="${it.formality}"></div>
       <div><label class="f">Warm <b id="wV">${it.warmth}</b>/5</label><input type="range" min="1" max="5" id="iWarm" value="${it.warmth}"></div></div>
     <label class="toggle"><span><b>⭐ Save for big days</b><span class="small muted">Only for events, Eid, weddings</span></span><input type="checkbox" id="iSpec" ${it.is_special?"checked":""}></label>
-    <label class="toggle"><span><b>🧺 At the dhobi</b><span class="small muted">Left out of the next few days</span></span><input type="checkbox" id="iDhobi" ${it.status==="dhobi"?"checked":""}></label>
+    ${washable(it)?`<label class="f">Laundry</label><div class="seg" id="iLaundry"><button data-v="clean" class="${it.status==="clean"?"on":""}">✓ Clean</button><button data-v="dirty" class="${it.status==="dirty"?"on":""}">🧺 Dirty</button><button data-v="dhobi" class="${it.status==="dhobi"?"on":""}">Away</button></div>
+    <p class="small muted" style="margin:6px 0 0">${it.status==="dirty"?`In the wash, back ${fmt(it.dirty_until||cleanAfter(today()),{weekday:"short",day:"numeric",month:"short"})}`:"Dirty pieces go in Sunday's wash and come back Monday."}</p>`:`<label class="toggle"><span><b>Away / not available</b><span class="small muted">Left out of the next few days</span></span><input type="checkbox" id="iDhobi" ${it.status==="dhobi"?"checked":""}></label>`}
     ${it.cut_path?`<label class="toggle"><span><b>✂️ Cut-out background</b><span class="small muted">Turn off if the cut looks wrong</span></span><input type="checkbox" id="iCut" ${it.cut_off?"":"checked"}></label>`:`<div class="acts" style="margin-top:4px"><button class="btn sm ghost" id="iCutNow">✂️ Cut out background</button></div>`}
     <p class="small muted">Worn ${it.times_worn||0} times${it.last_worn?`, last on ${fmt(it.last_worn,{day:"numeric",month:"short"})}`:""}${it.notes?`<br>💡 ${esc(it.notes)}`:""}</p>
     <div class="glass inner"><b>🪄 3D render</b><div class="acts"><button class="btn sm glow" id="iDown">⬇️ Download photo</button><button class="btn sm ghost" id="iCopyP">📋 Copy prompt</button><button class="btn sm ghost" id="iGem">📤 Share to Gemini</button><button class="btn sm ghost" id="iRep">Upload render</button>${it.orig_path?`<button class="btn sm ghost" id="iOrig">Use original photo</button>`:""}</div></div>
     <div class="acts"><button class="btn glow" id="iSave">Save</button><button class="btn ghost" id="iRetag">✨ Re-tag</button><button class="btn ghost danger" id="iDel">Delete</button></div>`, el => {
+    if($("iLaundry")) $("iLaundry").onclick = e => { const b=e.target.closest("button"); if(!b) return; $("iLaundry").querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b)); };
     $("iForm").oninput = e => $("fV").textContent = e.target.value; $("iWarm").oninput = e => $("wV").textContent = e.target.value;
     $("iSave").onclick = async () => {
       const p = { name:$("iName").value.trim().slice(0,80)||"Item", category:$("iCat").value, subtype:$("iSub").value.trim().slice(0,40)||null,
         colors:$("iCol").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean).slice(0,3), formality:+$("iForm").value, warmth:+$("iWarm").value,
-        is_special:$("iSpec").checked, status:$("iDhobi").checked?"dhobi":"clean", tagged:true };
+        is_special:$("iSpec").checked, status: $("iLaundry") ? ($("iLaundry").querySelector(".on")?.dataset.v||"clean") : ($("iDhobi").checked?"dhobi":"clean"), tagged:true };
+      p.dirty_until = p.status==="dirty" ? (it.status==="dirty" && it.dirty_until ? it.dirty_until : cleanAfter(today())) : null; if(p.status!=="dirty" && it.status==="dirty") p.wears_since_wash = 0;
       p.style = p.category==="eastern"?"eastern":p.category==="formal"?"formal":p.category==="sports"?"sports":"western";
       const { error } = await sb.from("wear_items").update(p).eq("id",id); if(error) return toast(error.message);
       Object.assign(it, p); closeSheet(); rebuild(); render(); toast("Saved ✓");

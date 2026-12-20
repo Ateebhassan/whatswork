@@ -67,3 +67,9 @@ Ateeb writes notes in the "Tell WhatsWear" box on Today; they land in `public.we
 - Anything that changes coming days → delete the future `wear_outfits` rows with `source = 'auto'` or `'ai'` for those dates so the app plans them again.
 
 Then set `status = 'done'`, `done_at = now()` and a one-line `reply` saying what changed (shown under the note). Use `'skipped'` with a reply if it can't be done. The app's AI planner already reads every note as an instruction.
+
+### Laundry, warmth and trips (planner rules)
+- Laundry: after "Wore it" (or the 7 pm "Tonight's laundry check" card) each washable piece is marked Clean or Dirty. Dirty → `wear_items.status = 'dirty'`, `dirty_until` = the Monday after the next Sunday (Sunday is wash day). On load, anything past its `dirty_until` comes back clean. Tops, tees, knits, shalwar kameez and socks need a wash after 1 wear, jeans/chinos/formal after 3 (`wears_since_wash`), jackets/shoes/belts/accessories never. The planner projects this forward, so a piece planned on Tuesday isn't planned again before its wash.
+- Warmth is based mostly on the daytime high: 10–20 °C means a tee or light top plus one simple jacket; heavy jackets, fur-lined boots, beanies and mufflers only for real cold or mountain trips.
+- Shoes follow the outfit: formality match, no dress shoes with hoodies/graphic tees, brown with navy/khaki/blue, black with black/grey, boots only for cold or travel.
+- Trips in the next 3 weeks are planned first with his best pieces (using the trip's own weather from `wear_trips`), and those pieces are held back in the two weeks before the trip.

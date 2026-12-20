@@ -80,7 +80,7 @@ Colour
 - Shoes and belt match in colour family (brown with brown, black with black). Brown leather goes with navy, khaki, grey, olive and blue jeans; black leather with black, charcoal and grey.
 Western outfits
 - Smart casual (college work, meetings, classes): plain knit, sweatshirt, turtleneck or shirt + dark or clean jeans or chinos + leather shoes or clean white sneakers. Graphic tees and chunky sneakers only for easy days, home and travel.
-- Layering for Sargodha winter: light inner (tee/turtleneck), mid layer (sweater/sweatshirt), outer jacket. The jacket is the darkest or most neutral piece unless it is the one accent.
+- Warmth by the DAYTIME high: 10-20C is mild, not very cold: a t-shirt or light top plus ONE simple jacket (bomber, zip-up, varsity) is right; no heavy sweater + heavy jacket + boots stack. Under ~10C: knit/sweater + warm jacket, boots fine. Warmest jackets, fur-lined boots, beanies and mufflers only for real cold (under ~8C, or mountains like Swat/Murree/Naran).\n- Shoes must suit the outfit: white/clean sneakers with jeans, tees, sweatshirts; leather dress shoes/loafers with chinos, knits, shirts and smart outfits (never with hoodies or graphic tees); boots with jeans on cold days and trips; brown shoes with navy, khaki, beige, olive, blue; black shoes with black, grey, charcoal.\n- Layering: the jacket is the darkest or most neutral piece unless it is the one accent.
 - Light-wash jeans read casual; dark or black jeans read smarter. Khaki chinos are the smartest bottoms he owns.
 Shalwar kameez / kurta
 - Daily, Jummah, family: plain or lightly detailed kameez, nothing heavy. White, off-white, light blue, beige and grey for day; black, navy, maroon, charcoal for evenings and winter.
@@ -177,20 +177,24 @@ Rules:
 
 async function plan(uid: string, days: any[]) {
   const st = await aiSettings(uid);
-  const w = await wardrobe(uid, true);
-  if (!w.items.length) throw new Error("Add some clean clothes first.");
+  const w = await wardrobe(uid, false);
+  if (!w.items.length) throw new Error("Add some clothes first.");
   const names: Record<string, string> = Object.fromEntries(w.items.map((i: any) => [i.id, i.name]));
   const p = await prefs(uid);
   const hist = await history(uid, w.back, names);
-  const dayLines = days.slice(0, 8).map((d: any) =>
-    `${d.date} (${d.weekday}): ${d.tmax != null ? `max ${Math.round(d.tmax)}C min ${Math.round(d.tmin)}C` : "weather unknown"}${d.rain ? `, rain ${d.rain}mm` : ""}${d.place ? `, in ${d.place}` : ""} | occasion: ${d.occasion || "normal day"}${d.events?.length ? " | calendar: " + d.events.slice(0, 6).join("; ") : ""}${d.big ? " | BIG DAY" : ""}`).join("\n");
-  const user = `Wardrobe (clean items only):\n${w.text}\n\nTaste notes learned so far:\n${p.taste || "(none yet)"}\n\nRepeat gap: don't repeat a top within ${p.repeat_gap || 7} days.\n\nRecent history (newest first):\n${hist || "(none yet)"}\n\nPlan these days:\n${dayLines}`;
-  const out = await ask(st, PLAN_SYSTEM, user, [], 0.6);
-  const res = (Array.isArray(out.days) ? out.days : []).map((d: any) => ({
-    date: String(d.date).slice(0, 10),
-    item_ids: [...new Set((Array.isArray(d.items) ? d.items : []).map((k: any) => w.key[String(k).trim()]).filter(Boolean))],
-    reason: d.reason ? String(d.reason).slice(0, 500) : null,
-  })).filter((d: any) => d.item_ids.length);
+  const keys = (ids: any) => (Array.isArray(ids) ? ids : []).map((id: string) => w.back[id]).filter(Boolean);
+  const dayLines = days.slice(0, 8).map((d: any) => {
+    const av = keys(d.avail), sg = keys(d.suggest);
+    return `${d.date} (${d.weekday}): ${d.tmax != null ? `max ${Math.round(d.tmax)}C min ${Math.round(d.tmin)}C` : "weather unknown"}${d.rain ? `, rain ${d.rain}mm` : ""}${d.place ? `, in ${d.place}` : ""} | occasion: ${d.occasion || "normal day"}${d.events?.length ? " | calendar: " + d.events.slice(0, 6).join("; ") : ""}${d.big ? " | BIG DAY" : ""}${d.trip ? " | TRIP DAY" : ""}`
+      + (av.length ? `\n  can use ONLY: ${av.join(",")}` : "") + (sg.length ? `\n  planner's draft: ${sg.join(",")}` : "");
+  }).join("\n");
+  const user = `Wardrobe:\n${w.text}\n\nTaste notes learned so far:\n${p.taste || "(none yet)"}\n\nLaundry: tops, t-shirts, sweaters, shalwar kameez and socks get dirty after ONE wear and are only washed on Sunday (back on Monday), so never use the same one twice in these days. Jeans/chinos can be worn up to 3 times, jackets many times; shoes and accessories never get dirty. Each day lists the only pieces that are clean and not being saved for a trip: use only those.\nTrips: TRIP DAYS get his best, nicest pieces (good shirts/knits, best jacket, best shoes) suited to the trip's weather; the days before a trip must not use pieces needed for the trip.\n\nRecent history (newest first):\n${hist || "(none yet)"}\n\nPlan these days (improve the planner's draft only when you can do clearly better):\n${dayLines}`;
+  const out = await ask(st, PLAN_SYSTEM, user, [], 0.5);
+  const allowed: Record<string, Set<string>> = Object.fromEntries(days.map((d: any) => [d.date, new Set(Array.isArray(d.avail) ? d.avail : [])]));
+  const res = (Array.isArray(out.days) ? out.days : []).map((d: any) => {
+    const date = String(d.date).slice(0, 10), al = allowed[date];
+    return { date, item_ids: [...new Set((Array.isArray(d.items) ? d.items : []).map((k: any) => w.key[String(k).trim()]).filter((id: string) => id && (!al || !al.size || al.has(id))))], reason: d.reason ? String(d.reason).slice(0, 500) : null };
+  }).filter((d: any) => d.item_ids.length);
   return { days: res };
 }
 
